@@ -37,7 +37,7 @@ must match the recompiler's sources byte for byte.
 
 ### Wrapping a function of the game
 
-`tools/gen_renames.json` lists 52 functions. `apply_gen_fixes.py` renames each to
+`tools/gen_renames.json` lists 53 functions. `apply_gen_fixes.py` renames each to
 `sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
 the original name, which does its work and calls the original (or not). In a wrapper the
 arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
@@ -235,3 +235,32 @@ In space there is no haze and the prototype's cockpit shows as it is; that is
 why the defect only showed in the atmosphere levels. `RECOMP_GL_COCKPIT_SHOW`,
 `_SHOW2`, `_SHOW3`, `RECOMP_GL_COCKPIT_UV` and `RECOMP_GL_PASS2_SHOW` are
 diagnostics.
+
+## Radar
+
+The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4*i)` (R below).
+
+- `sub_002CC8A0` draws it. It needs the HUD alphas (`0x9EC1C0 * 0x9EC1C8`), `MEM8(0x9EC1D3 + i) == 0`
+  (this byte is 1 in cockpit view) and `MEM8(R + 0xF75)`. In cockpit view `sub_002C59E0` draws the
+  radar on a dashboard screen instead (`sub_002CCB50`), when the craft's cockpit object has displays
+  (`MEM8(cockpit + 0x279)`). On the TIEs that is the lower left screen. The grey panel in the middle
+  is a glass surface (bump map and cube map) on which the prototype draws nothing.
+- Dots: `sub_002C7F80` gathers, within 8000 units, the objects of the groups listed at `0x5DC0A0`:
+  0x2D blue, 0x2B green, 0x2C red. Group bits are at object+0x50 (`sub_000B15A0` tests,
+  `sub_000B16C0` adds, `sub_000B18F0` removes). `sub_002CB850` draws each dot as a LINE of two
+  vertices (the stem) and a POINT.
+- **The port's renderers dropped every line and point**: four places asked for three vertices at
+  least (`raster_batch`, the inline array, the immediate mode, and the index count of the GL path).
+  They now draw lines and points (GL: `GL_LINES`, `GL_POINTS` with a size of 3 pixels at least;
+  software: thin quads). The craft icon of the shield circle and the missile icon are lines too.
+  `RECOMP_GL_LINES=0` and `RECOMP_LINES=0` drop them again.
+- Cone: it points at the nearest object of class 0x2D, or at a place given through `R + 0xF44`
+  (vec3), `R + 0xF10` (vec3) and `MEM8(R + 0xF50) = 1`. `radar_tick()` in `ds_campaign.c` writes
+  there, five times a second, the place to reach or the nearest target of the phase, at the height
+  of the radar's own reference (`R + 0xA2C`). The game widens the cone as the place gets close and
+  hides it under about 500 units; the port keeps the place at 650 units at least so that the nav
+  points of Iron Patrol stay shown. `radar_tick()` also puts objects that are in no radar group
+  into one (`DS_RADAR_GROUPS`, bit 1 green, 2 red, 4 blue; 0 = none).
+- Diagnostics: `DS_RADARLOG=1`, `DS_RADAR_TEST="dx,dz"` (the objective is that far from the player),
+  `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
+- Checked under Wine only. Open: with the software renderer the cone leaves faint copies beside it.

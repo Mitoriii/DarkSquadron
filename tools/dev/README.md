@@ -54,6 +54,10 @@ after its three arguments.
 | `DS_HPLOG=1` | The address of the player's hit points (for `hpwatch.sh`). |
 | `DS_STATLOG=1` | The game's own statistics (shots, hits, kills, lives, time). |
 | `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (8 unless set, 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_RADARLOG=1` | `[RADAR]` lines: the objective given to the radar, the player's place, the radar's state; `[RADARDRAW]` lines from the radar's draw. |
+| `DS_RADAR_TEST="dx,dz"` | The radar's objective is that far from the player along the world's axes. |
+| `DS_RADAR_GROUPS=<bits>` | Which radar groups the campaign fills: 1 green, 2 red, 4 blue (7 unless set). |
+| `RECOMP_GL_LINES=0`, `RECOMP_LINES=0` | Drop the lines and points again (GL renderer, software renderer). |
 | `DS_WATCHDOG_TEST=<n>` | One such report n seconds after the start, whatever the game is doing. |
 | `DS_TEST_FREEZE=<n>` | Freezes the game for good at its n-th frame, to see the watchdog work. |
 | `DS_CRAFT=<id>` | Flies another craft (10 TIE, 11 Interceptor, 12 Bomber, 14 Advanced, 16 shuttle, 17 gun port, 26 AT-ST; 0 X-wing, 6 Falcon...). |

@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 34, 29 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 35, 29 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
@@ -48,6 +48,18 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 35
+- Radar: the orange cone points at the objective of the mission (the place to
+  reach, or the nearest target left). As in the original game it widens when
+  you get close.
+- Radar: the dots are drawn. Red = enemy, green = friendly, blue = what the
+  mission asks you to destroy. The port dropped every line and point the game
+  drew; the craft icon in the shield circle and the missile icon were lost
+  for the same reason and are back.
+- Cockpit view: the radar is on the dashboard, on the lower left screen of
+  the TIEs. The grey screen in the middle stays empty: the prototype has no
+  picture for it and draws nothing on it.
 
 New in trial 34
 - Cockpit view of the TIE Fighter, Bomber, Interceptor and Advanced over the

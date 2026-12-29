@@ -1840,3 +1840,34 @@ int ds_state_line(char *buf, int size)
                     tests >= 4096 ? " (the list does not end)" : "", blocks,
                     ch >= 0xFD000000u ? MEM32(ch + 0x40) : 0, ch >= 0xFD000000u ? MEM32(ch + 0x44) : 0);
 }
+
+/* The radar's draw (ui/uiGameRadar.cpp, sub_002CC8A0), once a frame. For
+ * each player it draws only if the HUD's two alphas (0x9EC1C0, 0x9EC1C8) give
+ * something, the byte at 0x9EC1D3 is clear and the radar's own switch (+0xF75)
+ * is set. Its place on the screen is the HUD's origin (0x9EC3D8 x, 0x9EC3DC y,
+ * in half screens from the centre) and its size the HUD's scale (0x9EC3E0,
+ * 0x9EC3E4). */
+extern void sub_002CC8A0_orig(void);
+void sub_002CC8A0(void)
+{
+    static int log = -1; static unsigned n;
+    if (log < 0) log = getenv("DS_RADARLOG") ? 1 : 0;
+    if (log && n++ % 60 == 0) {
+        uint32_t R = MEM32(0x9EC454);
+        fprintf(stderr, "[RADARDRAW] alphas %g %g hidden %u switch %u | origin %g %g scale %g %g | %g %g\n", MEMF(0x9EC1C0), MEMF(0x9EC1C8), MEM8(0x9EC1D3),
+                R > 0x10000 ? MEM8(R + 0xF75) : 99, MEMF(0x9EC3D8), MEMF(0x9EC3DC), MEMF(0x9EC3E0), MEMF(0x9EC3E4), MEMF(0x9EC3F8), MEMF(0x9EC358));
+        {   /* the cockpit's display screens (sub_002C59E0, sub_0025A140) */
+            uint32_t base = MEM32(0x9EB95C), craft = base > 0x10000 ? MEM32(base + 0x1C) : 0, ck = craft > 0x10000 ? MEM32(craft + 0x6EC) : 0;
+            fprintf(stderr, "[RADARDRAW] craft %08X cockpit %08X", craft, ck);
+            if (ck > 0x10000) {
+                int i, j;
+                fprintf(stderr, " displays %u idx %u %u %u %u", MEM8(ck + 0x279), MEM8(ck + 0x184), MEM8(ck + 0x185), MEM8(ck + 0x186), MEM8(ck + 0x187));
+                for (i = 0; i < 2; i++) { fprintf(stderr, " | m%d", i); for (j = 0; j < 12; j++) fprintf(stderr, " %.3g", MEMF(ck + 0x188 + i * 0x30 + j * 4)); }
+                fprintf(stderr, " | ck"); for (j = 0; j < 12; j++) fprintf(stderr, " %.3g", MEMF(ck + 0xF4 + j * 4));
+            }
+            fprintf(stderr, "\n");
+        }
+        fflush(stderr);
+    }
+    sub_002CC8A0_orig();
+}

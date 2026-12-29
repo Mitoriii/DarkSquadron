@@ -27,6 +27,7 @@
 __declspec(dllimport) int __stdcall SetEnvironmentVariableA(const char *, const char *);
 extern void xbox_FramebufferWindowRestart(const char *contents, const char *label);
 extern void sub_0011C0F0(void);         /* damage handler: take a hit (hit, bool *out) */
+extern void sub_000B16C0(void);         /* WObject: add to a group (group number) */
 
 #define PROFILE 0x9EBB78u               /* playerProfile: +4 = prestige */
 #define STATS() MEM32(0x67FA68)         /* player 0's statistics (see ds_fixes.c) */
@@ -1252,6 +1253,76 @@ static void phase_targets(int *types, int *nt, int *serials, int *ns, float *px,
     }
 }
 
+/* The game's radar (ui/uiGameRadar.cpp). Its object for player 0 is at
+ * [0x9EC454]. The orange cone points at the nearest object of class
+ * ai_MissionObjectiveIndicator of the level, or at a place given to it
+ * (sub_002C8420: the place at +0xF44 and +0xF10, the switch at +0xF50). The
+ * campaign gives it the place of its own objective: the point to reach, or
+ * the nearest thing left to destroy. */
+static void radar_tick(float now)
+{
+    static float t_next; static ds_ent_t e[3000]; static int groups = -1;
+    int types[16], nt, serials[32], ns, reach, idle, n, i, j, found = 0;
+    float px = 0, py = 0, pz = 0, best = 0; uint32_t pl = 0, R = MEM32(0x9EC454), team; static int added[3];
+    if (now >= t_next - 1.0f && now < t_next) return;
+    t_next = now + 0.2f;
+    if (R < 0x10000 || R >= 0x10000000u) return;
+    if (groups < 0) { const char *v = getenv("DS_RADAR_GROUPS"); groups = v ? atoi(v) : 7; }
+    n = ds_objects(e, 3000, &pl);
+    if (!pl) return;
+    phase_targets(types, &nt, serials, &ns, &px, &pz, &reach, &idle);
+    if (reach) { py = MEMF(pl + 0x8C); found = 1; }
+    else for (i = 0; i < n; i++) {
+        int hit = 0; float dx, dy, dz, d;
+        if (e[i].obj == pl || !e[i].handler) continue;
+        for (j = 0; j < nt && !hit; j++) hit = e[i].type == types[j];
+        for (j = 0; j < ns && !hit; j++) hit = (int)e[i].serial == serials[j];
+        if (!hit) continue;
+        dx = MEMF(e[i].obj + 0x88) - MEMF(pl + 0x88); dy = MEMF(e[i].obj + 0x8C) - MEMF(pl + 0x8C); dz = MEMF(e[i].obj + 0x90) - MEMF(pl + 0x90);
+        d = dx * dx + dy * dy + dz * dz;
+        if (!found || d < best) { found = 1; best = d; px = MEMF(e[i].obj + 0x88); pz = MEMF(e[i].obj + 0x90); }
+    }
+    {   /* DS_RADAR_TEST="dx,dz": the objective is that far from the player along the world's axes (DSDBG) */
+        const char *v = getenv("DS_RADAR_TEST"); float dx, dz;
+        if (v && sscanf(v, "%f,%f", &dx, &dz) == 2) { px = MEMF(pl + 0x88) + dx; pz = MEMF(pl + 0x90) + dz; found = 1; }
+    }
+    if (found) {    /* the game hides the cone when the place is closer than about 500 units: keep it at 650, its widest */
+        float dx = px - MEMF(pl + 0x88), dz = pz - MEMF(pl + 0x90), d = sqrtf(dx * dx + dz * dz);
+        if (d > 1.0f && d < 650.0f) { px = MEMF(pl + 0x88) + dx * 650.0f / d; pz = MEMF(pl + 0x90) + dz * 650.0f / d; }
+    }
+    py = MEMF(R + 0xA2C);            /* at the height of the radar's own centre (+0xA28): the cone stays in the plane of the disc */
+    if (found) {
+        MEMF(R + 0xF44) = px; MEMF(R + 0xF48) = py; MEMF(R + 0xF4C) = pz;
+        MEMF(R + 0xF10) = px; MEMF(R + 0xF14) = py; MEMF(R + 0xF18) = pz;
+        MEM8(R + 0xF50) = 1;
+    } else MEM8(R + 0xF50) = 0;
+    if (getenv("DS_RADARLOG")) { fprintf(stderr, "[RADAR] t %.1f objective %d at %.0f %.0f %.0f, player %.0f %.0f %.0f, objects %d\n", now, found, px, py, pz, MEMF(pl + 0x88), MEMF(pl + 0x8C), MEMF(pl + 0x90), n);
+        fprintf(stderr, "[RADAR] centre %.0f %.0f %.0f\n", MEMF(R + 0xA28), MEMF(R + 0xA2C), MEMF(R + 0xA30));
+        fprintf(stderr, "[RADAR] state E88 %d F34 %g F38 %g F3C %g F50 %u F60 %u\n", (int)MEM32(R + 0xE88), MEMF(R + 0xF34), MEMF(R + 0xF38), MEMF(R + 0xF3C), MEM8(R + 0xF50), MEM8(R + 0xF60)); fflush(stderr); }
+    if (!groups) return;
+    /* The dots: the radar shows the objects of three of the game's groups
+     * within 8000 units, 0x2B green, 0x2C red, 0x2D blue. The levels'
+     * own objects are in them already; what is in none gets one here. Craft of the player's side go into the
+     * green one, the other side's into the red one, what the phase asks to
+     * destroy into the blue one (sub_000B16C0, the game's own "add to
+     * group"; the game takes a destroyed object out by itself). */
+    team = missions[M.id].team ? (uint32_t)missions[M.id].team : MEM32(pl + 0xD0);
+    for (i = 0; i < n; i++) {
+        uint32_t o = e[i].obj, t, g = 0, a[1]; int hit = 0;
+        if (o == pl || !e[i].handler || (MEM32(o + 0x13C) & 0x400000u)) continue;
+        for (j = 0; j < nt && !hit; j++) hit = e[i].type == types[j];
+        for (j = 0; j < ns && !hit; j++) hit = (int)e[i].serial == serials[j];
+        t = MEM32(o + 0xD0);
+        if (hit && (groups & 4)) g = 0x2D; else if (t == team) g = (groups & 1) ? 0x2B : 0; else if (t == 1 || t == 2 || hit) g = (groups & 2) ? 0x2C : 0;
+        if (!g || (MEM32(o + 0x54) & 0x3800u)) continue;
+        a[0] = g;
+        ds_call(sub_000B16C0, o, 0, 1, a);
+        added[g - 0x2B]++;
+    }
+    if (getenv("DS_RADARLOG")) { fprintf(stderr, "[RADAR] groups: added %d green, %d red, %d blue; the radar holds %u first, then %u %u %u %u\n", added[0], added[1], added[2],
+        MEM32(R + 0x9EC), MEM32(R + 0x9F0), MEM32(R + 0x9F4), MEM32(R + 0x9F8), MEM32(R + 0x9FC)); fflush(stderr); }
+}
+
 static void phase_begin(int k, float now)
 {
     const ds_phase_t *p = &missions[M.id].ph[k];
@@ -1336,6 +1407,7 @@ static void frame(void)
     }
     p = &m->ph[M.phase];
     stage_tick(m, now);
+    radar_tick(now);
     if (m->player_hp > 0 && now >= M.t_hp) {    /* the craft's own hit points replaced, once per craft */
         static ds_ent_t e[3000]; uint32_t pl = 0;
         M.t_hp = now + 0.5f;
