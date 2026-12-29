@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/dark-squadron-logo.png" alt="Star Wars: Dark Squadron" width="800">
+</p>
+
 # Dark Squadron on PC
 
 A PC port of the *Star Wars: Dark Squadron* Xbox prototype of 30 June 2004 (Factor 5),
