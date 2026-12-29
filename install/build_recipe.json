@@ -1,0 +1,1481 @@
+{
+ "comment": "The compile and link steps of the CMake build this port was tested with, made portable: {X} = the patched xboxrecomp tree, {G} = the game project (src/ with the generated code in src/recomp/gen). Written by tools/make_recipe.py from `ninja -t commands`.",
+ "game_flags": [
+  "-DNOMINMAX",
+  "-DWIN32_LEAN_AND_MEAN",
+  "-I{G}/src",
+  "-I{G}/src/recomp",
+  "-I{X}/include",
+  "-I{X}/src/kernel",
+  "-I{X}/src",
+  "-I{X}/src/platform",
+  "-I{X}/src/d3d",
+  "-I{X}/src/audio",
+  "-I{X}/src/apu",
+  "-I{X}/src/input",
+  "-I{X}/src/input/mapping/..",
+  "-I{X}/src/input/mapping/../..",
+  "-I{X}/src/usb",
+  "-I{X}/src/nv2a",
+  "-I{X}/src/video",
+  "-I{X}/src/video/..",
+  "-O1",
+  "-g1",
+  "-w",
+  "-std=gnu11"
+ ],
+ "game_sources": [
+  "{G}/src/main.c",
+  "{G}/src/recomp_manual.c",
+  "{G}/src/ds_fixes.c",
+  "{G}/src/ds_interp.c",
+  "{G}/src/ds_campaign.c"
+ ],
+ "runtime": [
+  {
+   "src": "{X}/src/kernel/kernel_path.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_path.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_pool.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_pool.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_rtl.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_rtl.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_memory.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_memory.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_file.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_file.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_missing.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_missing.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_thread.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_thread.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_sync.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_sync.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_hal.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_hal.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_guest_cpu.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_guest_cpu.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_xbox.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_xbox.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_ob.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_ob.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_io.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_io.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_crypto.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_crypto.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_thunks.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_thunks.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/kernel_bridge.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_bridge.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/xbox_memory_layout.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/xbox_memory_layout.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/guest_vmem.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/guest_vmem.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/icall_feedback.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/icall_feedback.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/recomp_trace.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/recomp_trace.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/recomp_diff.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/recomp_diff.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/nv2a_pb_scan.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_pb_scan.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/nv2a_pb_exec.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_pb_exec.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/nv2a_flip_hold.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_flip_hold.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/nv2a_vsh_interp.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_vsh_interp.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/kernel/nv2a_combiner.c",
+   "obj": "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_combiner.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/kernel",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/apu",
+    "-I{X}/src/usb",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2",
+    "-O3"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_core.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_core.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_vp.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_vp.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_dsp.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_dsp.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_mmio_hook.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_mmio_hook.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_xaudio2.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_xaudio2.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_sdl2.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_sdl2.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/apu/apu_wav.c",
+   "obj": "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_wav.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/apu",
+    "-I{X}/src/apu/../nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/platform/host_time.c",
+   "obj": "xboxrecomp/src/platform/CMakeFiles/host_time.dir/host_time.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/platform/recomp_exit_hook.c",
+   "obj": "xboxrecomp/src/platform/CMakeFiles/recomp_exit_hook.dir/recomp_exit_hook.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/input/xinput_device.c",
+   "obj": "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/xinput_device.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/input/keyboard.c",
+   "obj": "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/keyboard.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/input/mkb_input.c",
+   "obj": "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/mkb_input.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/input/input_map.c",
+   "obj": "xboxrecomp/src/input/mapping/CMakeFiles/xbox_input_map.dir/X/src/input/input_map.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra"
+   ]
+  },
+  {
+   "src": "{X}/src/usb/ohci.c",
+   "obj": "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/ohci.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/usb",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/usb/usb_gamepad.c",
+   "obj": "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/usb_gamepad.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/usb",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/usb/pad_movie.c",
+   "obj": "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/pad_movie.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/usb",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/audio/dsound_device.c",
+   "obj": "xboxrecomp/src/audio/CMakeFiles/xbox_dsound.dir/dsound_device.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/audio",
+    "-I{X}/src/apu",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/audio/wma_decoder.c",
+   "obj": "xboxrecomp/src/audio/CMakeFiles/xbox_dsound.dir/wma_decoder.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/audio",
+    "-I{X}/src/apu",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/video/video_player.c",
+   "obj": "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/video_player.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/video",
+    "-I{X}/src/video/..",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/nv2a",
+    "-I{X}/src/d3d",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/video/video_pump.c",
+   "obj": "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/video_pump.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/video",
+    "-I{X}/src/video/..",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/nv2a",
+    "-I{X}/src/d3d",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/video/fb_present.c",
+   "obj": "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/fb_present.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/video",
+    "-I{X}/src/video/..",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/nv2a",
+    "-I{X}/src/d3d",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/video/gpu_present.c",
+   "obj": "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/gpu_present.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/video",
+    "-I{X}/src/video/..",
+    "-I{X}/src/input",
+    "-I{X}/src/input/mapping/..",
+    "-I{X}/src/input/mapping/../..",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-I{X}/src/nv2a",
+    "-I{X}/src/d3d",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_device.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_device.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_gamma.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_gamma.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_resources.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_resources.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_shaders.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_shaders.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_states.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_states.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_combiners.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_combiners.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/d3d/d3d8_vsh.c",
+   "obj": "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_vsh.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/d3d",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/nv2a/nv2a_core.c",
+   "obj": "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_core.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/nv2a/nv2a_pgraph_d3d11.c",
+   "obj": "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pgraph_d3d11.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/nv2a/nv2a_pb_replay.c",
+   "obj": "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pb_replay.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/nv2a/nv2a_mmio_hook.c",
+   "obj": "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_mmio_hook.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  },
+  {
+   "src": "{X}/src/nv2a/nv2a_pb_test.c",
+   "obj": "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pb_test.c.obj",
+   "flags": [
+    "-DNOMINMAX",
+    "-DWIN32_LEAN_AND_MEAN",
+    "-I{X}/src/nv2a",
+    "-I{X}/src",
+    "-I{X}/src/platform",
+    "-O1",
+    "-g1",
+    "-w",
+    "-std=gnu11",
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-O2"
+   ]
+  }
+ ],
+ "libraries": [
+  {
+   "lib": "xboxrecomp/src/platform/libhost_time.a",
+   "objs": [
+    "xboxrecomp/src/platform/CMakeFiles/host_time.dir/host_time.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/platform/librecomp_exit_hook.a",
+   "objs": [
+    "xboxrecomp/src/platform/CMakeFiles/recomp_exit_hook.dir/recomp_exit_hook.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/apu/libxbox_apu.a",
+   "objs": [
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_core.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_vp.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_dsp.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_mmio_hook.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_xaudio2.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_sdl2.c.obj",
+    "xboxrecomp/src/apu/CMakeFiles/xbox_apu.dir/apu_wav.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/input/mapping/libxbox_input_map.a",
+   "objs": [
+    "xboxrecomp/src/input/mapping/CMakeFiles/xbox_input_map.dir/X/src/input/input_map.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/input/libxbox_input.a",
+   "objs": [
+    "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/xinput_device.c.obj",
+    "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/keyboard.c.obj",
+    "xboxrecomp/src/input/CMakeFiles/xbox_input.dir/mkb_input.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/usb/libxbox_usb.a",
+   "objs": [
+    "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/ohci.c.obj",
+    "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/usb_gamepad.c.obj",
+    "xboxrecomp/src/usb/CMakeFiles/xbox_usb.dir/pad_movie.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/kernel/libxbox_kernel.a",
+   "objs": [
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_path.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_pool.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_rtl.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_memory.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_file.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_missing.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_thread.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_sync.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_hal.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_guest_cpu.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_xbox.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_ob.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_io.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_crypto.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_thunks.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/kernel_bridge.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/xbox_memory_layout.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/guest_vmem.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/icall_feedback.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/recomp_trace.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/recomp_diff.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_pb_scan.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_pb_exec.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_flip_hold.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_vsh_interp.c.obj",
+    "xboxrecomp/src/kernel/CMakeFiles/xbox_kernel.dir/nv2a_combiner.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/audio/libxbox_dsound.a",
+   "objs": [
+    "xboxrecomp/src/audio/CMakeFiles/xbox_dsound.dir/dsound_device.c.obj",
+    "xboxrecomp/src/audio/CMakeFiles/xbox_dsound.dir/wma_decoder.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/d3d/libxbox_d3d8.a",
+   "objs": [
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_device.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_gamma.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_resources.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_shaders.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_states.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_combiners.c.obj",
+    "xboxrecomp/src/d3d/CMakeFiles/xbox_d3d8.dir/d3d8_vsh.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/nv2a/libxbox_nv2a.a",
+   "objs": [
+    "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_core.c.obj",
+    "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pgraph_d3d11.c.obj",
+    "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pb_replay.c.obj",
+    "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_mmio_hook.c.obj",
+    "xboxrecomp/src/nv2a/CMakeFiles/xbox_nv2a.dir/nv2a_pb_test.c.obj"
+   ]
+  },
+  {
+   "lib": "xboxrecomp/src/video/libxbox_video.a",
+   "objs": [
+    "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/video_player.c.obj",
+    "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/video_pump.c.obj",
+    "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/fb_present.c.obj",
+    "xboxrecomp/src/video/CMakeFiles/xbox_video.dir/gpu_present.c.obj"
+   ]
+  }
+ ],
+ "link": [
+  "-O1",
+  "-g1",
+  "-w",
+  "-Wl,--major-image-version,0,--minor-image-version,0",
+  "-ld3d11",
+  "-ldxgi",
+  "-ldxguid",
+  "-lxinput1_4",
+  "-lwinmm",
+  "-ldbghelp",
+  "xboxrecomp/src/kernel/libxbox_kernel.a",
+  "-lbcrypt",
+  "-lopengl32",
+  "-lgdi32",
+  "xboxrecomp/src/audio/libxbox_dsound.a",
+  "xboxrecomp/src/usb/libxbox_usb.a",
+  "xboxrecomp/src/apu/libxbox_apu.a",
+  "-lxaudio2_8",
+  "xboxrecomp/src/video/libxbox_video.a",
+  "xboxrecomp/src/d3d/libxbox_d3d8.a",
+  "-ld3d11",
+  "-ldxgi",
+  "-ldxguid",
+  "xboxrecomp/src/input/libxbox_input.a",
+  "-lxinput1_4",
+  "-lwinmm",
+  "xboxrecomp/src/input/mapping/libxbox_input_map.a",
+  "-lm",
+  "xboxrecomp/src/nv2a/libxbox_nv2a.a",
+  "xboxrecomp/src/platform/libhost_time.a",
+  "xboxrecomp/src/platform/librecomp_exit_hook.a",
+  "-lkernel32",
+  "-ld3dcompiler",
+  "-lmfplat",
+  "-lmfreadwrite",
+  "-lmfuuid",
+  "-lmf",
+  "-lole32",
+  "-lkernel32",
+  "-luser32",
+  "-lgdi32",
+  "-lwinspool",
+  "-lshell32",
+  "-lole32",
+  "-loleaut32",
+  "-luuid",
+  "-lcomdlg32",
+  "-ladvapi32"
+ ]
+}

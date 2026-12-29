@@ -1,0 +1,199 @@
+# Notes on the port
+
+What was done to make the 30 June 2004 prototype run on a PC, and what was learned about
+the game on the way. Addresses are those of the prototype's executable.
+
+## The approach
+
+[xboxrecomp](https://github.com/sp00nznet/xboxrecomp) (v0.19.0) translates the Xbox
+executable to C, function by function, and supplies a runtime that plays the console:
+kernel, NV2A graphics chip, sound chip, USB. The Xbox's memory is mapped at its own
+addresses, so a guest address is a host address.
+
+The steps, as `install/install.py` runs them:
+
+```
+python -m tools.xbe_parser  game.xbe --json analysis.json
+python -m tools.disasm      game.xbe --analysis-json analysis.json     # 3 min
+python -m tools.func_id     game.xbe
+python -m tools.abi_analysis game.xbe
+RECOMP_JT_MAX=1024 python -m tools.recomp game.xbe --all --split 250 --gen-dir gen
+python tools/apply_gen_fixes.py gen
+```
+
+The result is the same from one run to the next, and from Linux to Windows apart from
+the line ends: 143 files, 34,837 functions. (On Windows the recompiler writes CR LF;
+`apply_gen_fixes.py` reads either and writes LF.)
+
+The installer compiles with one compiler, GCC 13 with the MSVCRT runtime: the Debian
+cross compiler on Linux, the same version built by WinLibs on Windows, downloaded once
+whatever other GCC the PC may have. `install/build_recipe.json` holds the compile and link
+commands of the CMake build the port was tested with, so neither CMake nor Ninja is needed.
+On Linux a newer cross compiler may be the one installed: every file of the build was
+checked with GCC 13 against what GCC 14 turns into errors (calls without a declaration,
+integer and pointer mix-ups), syntax only. The port was never built with GCC 14 itself.
+The repository's `.gitattributes` switches off every conversion of line ends: the patch
+must match the recompiler's sources byte for byte.
+
+### Wrapping a function of the game
+
+`tools/gen_renames.json` lists 49 functions. `apply_gen_fixes.py` renames each to
+`sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
+the original name, which does its work and calls the original (or not). In a wrapper the
+arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
+goes in `g_eax`, and `MEM32(g_esp)` is the caller's return address. `ds_call(fn, ecx, edx,
+nargs, args)` calls a function of the game from host code.
+
+### What the patch adds to xboxrecomp
+
+- **A renderer on the graphics card** (`src/kernel/nv2a_gl.inc`, `RECOMP_GL=1`): OpenGL
+  2.1 with GLSL 1.20 shaders generated from the NV2A register combiners. Vertices are still
+  transformed on the CPU (vertex programs are interpreted). Surfaces are framebuffer
+  objects, one per guest address, read back when the game flips or samples a surface.
+  A layer (`cg_*`) sends the driver only the state that changed: the city draws 12,000
+  batches a frame and went from 10 to 60 frames a second on a real card with it.
+- The software rasteriser was kept as a reference (`RECOMP_GL` unset).
+- **Speed**: `NV097_NO_OPERATION` with value 8 ("DXT1 noise enable"), sent hundreds of
+  times a frame, was treated as a software interrupt that stopped the GPU executor each
+  time; it is ignored. The game's time step is measured rather than assumed, and the flip
+  is paced to 60 a second (`RECOMP_FLIP_PACING=1`).
+- Fixes to surface clears with a channel mask, packed vertex formats, 1:5:5:5 surfaces,
+  dot-product texture modes, guard-band clipping, asynchronous file writes, an emulated
+  interrupt mask, A8L8 textures (the HUD's digits).
+- **Input**: keyboard, XInput gamepads, and DirectInput gamepads (DualShock 4, DualSense)
+  through the Windows joystick interface. `xbox_PadOverride()` lets host code drive the
+  pad (the test pilot).
+- **The in-game menu** (F1): a list drawn over the picture; picking an entry writes a
+  line into a file the game reads at start, sets environment variables, and starts the
+  program again on that level, in the same window.
+- `RECOMP_JT_MAX` for the recompiler (longer jump tables), and a fix to the lifter.
+
+### What `src/` adds
+
+- `ds_interp.c`: the game loads small x86 routines with its models (animation poses) and
+  calls them in its heap. They are not in the executable, so they are not translated: a
+  small interpreter runs them.
+- `ds_fixes.c`: thread-local storage read from the TEB instead of libgcc's emulation (the
+  guest registers are thread-local, and this alone was a third of the frame time); a host
+  lock around the game's display-list callbacks (the game masks interrupts to protect
+  them, which means nothing here); the list of visibility tests kept sound (see "The
+  freeze" below); asserts logged and ignored (`DS_ASSERT_CONTINUE=1`);
+  sand on the ground of the AT-ST level; buildings lowered onto the ground and made solid
+  for the walker; lines of text in the game's own font; the hooks the missions use.
+- `ds_campaign.c`: the missions (see [MISSIONS.md](MISSIONS.md)).
+
+## The prototype's data
+
+- `X.dir` is a text table (name, offset, length, attribute; 128 = folder). Each entry of
+  `X.dat` is one Adler-32 per 32,768-byte block of a zlib stream, then the stream. zlib at
+  level 9 gives back the original bytes, so a pack can be rebuilt identically
+  (`tools/lvbuild.py`).
+- `data.dat` starts with a directory of resources (`resDir`: 76-byte records of name,
+  unpacked size, `0x80000000 |` packed size, Adler-32 of the unpacked data). A changed
+  level must have its record corrected or the game fails with an allocation of a negative
+  size.
+- A level file: `u32` start of data, then 20-byte section entries. Sections:
+  `<Object>_dref` (models, as keys into `bData.pool`), `tpoolNN_tpi/_tpd` (textures),
+  `dat` (objects), `dbg` (names), `spl` (splines), `registry` (light, fog, sky, space mode).
+- The `dat` section: count at +4 and, at +8, a table of offsets relative to that table =
+  the objects to create; count at +0x6C and, at +0x70, a table of offsets from the start of
+  `dat`, indexed by serial number - 1 = everything that has a name.
+- A record: type (u16) at +0, serial number +4, size +8, name +0xC, position +0x10,
+  rotation in degrees +0x1C, scale +0x28. Per type, the executable has a table of field
+  offsets (0x3C bytes per type from `0x669F04`): the team field (0 = Imperial, 1 = Rebel,
+  2 = neutral) and a block starting with the "wait" switch (non-zero = not created yet;
+  the game asks every frame through `sub_000F26E0`) and holding the hit points at +0x10.
+- Types met: 47 and 138 TIEs, 52 Star Destroyer, 68 turbolaser, 70 balloon, 114 Rebel
+  cruiser, 116 corvette, 122 A-wing, 123 B-wing, 124 X-wing, 125 Y-wing, 127 freighter,
+  166 a flock (members come from another record, +0xC4, count at +0xC8, spline at +0x90).
+- The `registry` section is a tree of named values: a group starts with `0xFF`, an entry
+  is a type byte, the length of its name, the name, a zero, and the value on the next
+  4-byte boundary (type 7 a float, 8 a colour, 3 an integer). The empty shuttle level
+  fogs everything between 38 and 1,300 units into light blue (`light/fog`): harmless in
+  an empty level, but it drew every distant ship of the battle as a plain blue shape, so
+  `tools/build_levels.py` turns that fog black and pushes it out to 60,000 units.
+- Hidden levels: `prototype_online01..03` (two-player levels; 03 is the space battle used
+  by the campaign), `bridge` (the Star Destroyer's bridge on foot: loads), `hangar` and
+  `frontend` (do not load), `testTony`.
+
+## The game at run time
+
+- Live objects: tables at `0x9A92F0` (objects), `0x9A92FC` (nodes) and `0x9A9300`
+  (generations). An object: team at +0xD0, hit points +0xD4 (maximum +0xD8), shields +0xDC,
+  position +0x88, axes left +0x64, up +0x70, forward +0x7C, flags +0x13C (0x4000 = the
+  player's craft, 0x400000 = already counted as destroyed, bit 2 = invulnerable).
+- Damage: `sub_0011C0F0(this = handler, hit, …)` then `sub_0010A2E0`, which refuses
+  friendly fire. A hit: attacker's id at +4, kind at +0xC (1 laser, 3 missile, 4 bomb,
+  6 collision), damage at +0x14. The player's craft is different: it takes hits through
+  `sub_0024D2C0`, which does not look at teams.
+- Destruction: `sub_0024BD20(this = 0x67FA68, object, record, attacker)` is called for
+  everything that is destroyed.
+- Statistics per player at `MEM32(0x67FA68 + 4 * player)`: shots +4 and +8, hits +0x10,
+  enemies destroyed by the player +0x18, lives lost +0x24, time played +0x28 (float).
+  Lives at `0x9BCE00`; the player's craft number at `0x9EB8B4`, written before the level
+  loads.
+- End of level: `sub_000D4A10(level, success, stay)` then `sub_00014740`. The city's script
+  calls it after four balloons; a mission swallows the call and decides itself.
+- Text: the game's text object is 0x6C bytes (`sub_0006D870` constructor, `sub_0006DD00`
+  position, `sub_0006EDD0` string, `sub_0006DF40` colour). The "Prestige" line of the HUD is
+  created, refreshed and destroyed by three functions (`sub_002B0ED0`, `sub_002B0D10`,
+  `sub_002B0FE0`); the missions' lines live and die with it.
+- Flying: left trigger brakes, right trigger boosts (TIE Advanced: 79, 141 and 197 units a
+  second). The player's bolts travel about 1,000 units a second and die after 1,100 units.
+
+## The freeze
+
+For a long time the game froze about once in ten missions, picture still, sound playing.
+A dump of the frozen game's threads showed it: two of them going round a list for ever,
+one holding the lock that stands for the interrupt mask.
+
+The list (`gx_FrameBufferVisibility`, head at `0x6F76EC`, next at +0xC) holds the pending
+"can this point be seen" tests of lens flares and engine glows. `sub_000546A0` links a
+test in when its pending byte (+6) is zero. The frame's walker `sub_000548D0` and the
+"vis" callback `sub_000547B0`, which D3D calls from its interrupt when the GPU has the
+answers, clear that byte and then unlink the test (`sub_00054620`). On the console nothing
+runs between the two steps. Here the threads really run side by side: a test asked for
+again in that gap was linked twice, and a list with a node linked twice closes on itself.
+
+`src/ds_fixes.c` wraps the three functions: a test still listed is unlinked before it is
+linked again, the walker and the callback leave a test alone if it became pending again
+after they decided to drop it, the callback runs as a whole under the lock, and a list
+that does close on itself is emptied instead of walked. The log says so each time
+(`[DS] visibility test ... asked for again while still listed`): each such line is a
+freeze that did not happen.
+
+Twice afterwards the log of a test run simply stopped a few seconds into the space
+battle, every thread silent and no report from the watchdog described below. Neither was
+the game's doing: each run had been started while the one before it was ending, and that
+one's clean-up stopped every game it could find. The time stamps of the two logs, equal
+to a few hundredths of a second, gave it away. The scripts in `tools/dev` now refuse to
+start while another test is running.
+
+### The freeze watchdog
+
+A frozen game leaves nothing to work from, and no debugger shows the call chain of a
+recompiled program under Wine (gdb stops at the first frame). So the game reports its own
+freezes. `src/main.c` starts a thread that watches the frame counter; after 30 seconds
+without a frame (`DS_WATCHDOG_SECS`) it stops each thread in turn, reads its call chain
+and writes it to the log as `exe+0x...` offsets, with the state of what froze the game
+before: who holds the mask lock, how many visibility tests are listed, how many callback
+blocks are free, the pushbuffer's PUT and GET. `tools/dev/sym.py` puts the names back
+from an `nm` listing of the same build. Translated functions call each other as plain C
+functions, so the main thread's chain is the game's own call chain. A player's `log.txt`
+is enough to see where a freeze happened.
+
+The chain is read from the exe's unwind data by the watchdog itself (`wd_up`), not with
+`RtlVirtualUnwind`: Wine 9's follows a jump at the stopped address to see whether it leads
+to a return, and never comes back from a loop, which the game's main loop is. Every read
+of a stopped thread's stack is checked against the stack's bounds first, and the report
+is written straight to the log's handle, so that a thread stopped inside a print cannot
+hold it back.
+
+## Known problems
+
+- Sound can cut out after a long walk in the AT-ST level.
+- Shots and flying craft pass through buildings.
+- The radar draws noise around its rim.
+- From the air, the far ground of the night desert fades to black.
+- Under heavy CPU load the game trips its own asserts: it relies on the console's thread
+  priorities.

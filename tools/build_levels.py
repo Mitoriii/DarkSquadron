@@ -1,0 +1,190 @@
+"""Build the campaign's level pack from the prototype's own data.
+
+  python build_levels.py DATA_DIR OUT_DIR
+
+DATA_DIR is the prototype's `data` folder (read only). OUT_DIR receives:
+
+  lvlPack00.dat, lvlPack00.dir   the level pack, with one level replaced
+  data.dat.patch                 the bytes of data.dat that go with it
+
+The prototype ships a space battle that it never loads in single player
+(level prototype_online03, made for the two-player mode) and an empty space
+level for the shuttle (prototype01, part 08). This puts the battle in place of
+the empty level, so the single-player game runs it:
+
+  - models and textures of the battle, plus the shuttle's own;
+  - the battle's objects, paths and names;
+  - the light and "space mode" settings of the shuttle level, with its fog
+    pushed out of the way (it is set for an empty level: anything further
+    than 1,300 units was drawn as a plain light blue shape);
+  - the Rebel ships switched on (they wait for a script the prototype never
+    runs), and six spare flights of fighters for the missions to bring on.
+
+Nothing here is new game data: every byte comes from the files in DATA_DIR.
+data.dat holds a directory of level sizes; data.dat.patch lists the bytes of
+it that change, as lines of "offset original new" in hex. The game executable
+applies it to its own copy of data.dat when it starts.
+"""
+import os, struct, sys, zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lvbuild
+
+SPACE_ENTRY = 'prototype01_lvl/08'      # the level file that is replaced
+SPACE_RECORD = 'prototype01.08'         # its record in data.dat's directory
+WAKE = (7, 11, 41, 57, 26, 35, 13, 14, 15, 17, 39)     # serial numbers of the records switched on
+SPARE_FLOCKS = [7] * 6                  # copies of record 7 (the A-wing flight), left waiting
+
+
+def texture_pool(sections):
+    tpi = [b for n, b in sections if n.endswith('_tpi')][0]
+    tpd = [b for n, b in sections if n.endswith('_tpd')][0]
+    count = struct.unpack_from('<I', tpi, 4)[0]
+    ents = [tpi[8 + 28 * i:36 + 28 * i] for i in range(count)]
+    offs = [struct.unpack_from('<I', e, 20)[0] * 32 for e in ents] + [len(tpd)]
+    return tpi[:4], [(e[:20], e[24:28], tpd[offs[i]:offs[i + 1]]) for i, e in enumerate(ents)]
+
+
+def texture_pool_build(magic, textures):
+    tpi = bytearray(magic + struct.pack('<I', len(textures)))
+    tpd = bytearray()
+    for key, flags, blob in textures:
+        while len(tpd) % 32:
+            tpd.append(0)
+        tpi += key + struct.pack('<I', len(tpd) // 32) + flags
+        tpd += blob
+    return bytes(tpi), bytes(tpd)
+
+
+def registry_set(reg, group, key, kind, value):
+    """A registry section with the 4-byte value of `key` in `group` replaced.
+    An entry is a type byte, the length of the name, the name, a zero, then
+    the value on the next 4-byte boundary; a group starts with 0xFF."""
+    g = reg.index(b'\xff' + bytes([len(group)]) + group.encode() + b'\0')
+    k = reg.index(bytes([kind, len(key)]) + key.encode() + b'\0', g)
+    at = (k + 2 + len(key) + 1 + 3) & ~3
+    return reg[:at] + value + reg[at + 4:]
+
+
+def space_registry(reg):
+    """The shuttle level's settings, for a battle: its fog (light blue, from
+    38 to 1,300 units) turned black and pushed beyond anything in the level."""
+    reg = registry_set(reg, 'light/fog', 'color', 8, bytes(4))
+    reg = registry_set(reg, 'light/fog', 'start', 7, struct.pack('<f', 60000.0))
+    return registry_set(reg, 'light/fog', 'end', 7, struct.pack('<f', 120000.0))
+
+
+def space_level(entry):
+    """The level file of the space battle, as the campaign uses it."""
+    battle_models = lvbuild.lv_split(entry('prototype_online03_lvl/00'))
+    battle = dict(lvbuild.lv_split(entry('prototype_online03_lvl/01')))
+    shuttle = lvbuild.lv_split(entry(SPACE_ENTRY))
+
+    magic, textures = texture_pool(battle_models)
+    have = set(key for key, flags, blob in textures)
+    extra = [t for t in texture_pool(shuttle)[1] if t[0] not in have]
+    tpi, tpd = texture_pool_build(magic, textures + extra)
+
+    sections = [(n, b) for n, b in battle_models if n.endswith('_dref')]
+    names = set(n for n, b in sections)
+    sections += [(n, b) for n, b in shuttle if n.endswith('_dref') and n not in names]
+    sections += [('tpool08_tpi', tpi), ('tpool08_tpd', tpd)]
+
+    # The `dat` section has two tables of its records: the objects to create
+    # (count at +4, at +8 the offset of a table of offsets relative to that
+    # table), and everything that has a name (count at +0x6C, at +0x70 the
+    # offset of a table of offsets from the start of `dat`, indexed by serial
+    # number - 1). A new object goes at the end of both, with the next free
+    # serial number. +0x5C of these records is their "wait" switch.
+    dat = bytearray(battle['dat'])
+    n_obj, rel = struct.unpack_from('<2I', dat, 4)
+    n_named, absolute = struct.unpack_from('<2I', dat, 0x6C)
+    objects = [rel + r for r in struct.unpack_from('<%di' % n_obj, dat, rel)]
+    named = list(struct.unpack_from('<%dI' % n_named, dat, absolute))
+    by_serial = {struct.unpack_from('<I', dat, p + 4)[0]: p for p in objects}
+    for serial in WAKE:
+        struct.pack_into('<I', dat, by_serial[serial] + 0x5C, 0)
+    while len(dat) % 4:
+        dat.append(0)
+    first = n_named + 1
+    for i, source in enumerate(SPARE_FLOCKS):
+        p = by_serial[source]
+        size = struct.unpack_from('<I', dat, p + 8)[0]
+        record = bytearray(dat[p:p + size])
+        struct.pack_into('<I', record, 4, first + i)
+        struct.pack_into('<I', record, 0x5C, 1)
+        objects.append(len(dat))
+        named.append(len(dat))
+        dat += record
+        while len(dat) % 4:
+            dat.append(0)
+    new_rel = len(dat)
+    dat += struct.pack('<%di' % len(objects), *[q - new_rel for q in objects])
+    new_abs = len(dat)
+    dat += struct.pack('<%dI' % len(named), *named)
+    struct.pack_into('<2I', dat, 0x04, len(objects), new_rel)
+    struct.pack_into('<2I', dat, 0x6C, len(named), new_abs)
+
+    shuttle_d = dict(shuttle)
+    for name in ('dat', 'dbg', 'spl', 'registry', 'veggrp', 'sprgrp'):
+        # the registry (light, fog, 'Enable Space Mode') is the shuttle level's
+        # own: the two-player level only carries a copy of the city's
+        sections.append((name, bytes(dat) if name == 'dat' else space_registry(shuttle_d[name]) if name == 'registry' else battle.get(name, b'')))
+    print('space battle: %d objects, %d named records, %d switched on, spare flights %d to %d, %d textures'
+          % (len(objects), len(named), len(WAKE), first, first + len(SPARE_FLOCKS) - 1, len(textures) + len(extra)))
+    return lvbuild.lv_build(sections)
+
+
+def resdir_patch(data_dir, data_dat, records):
+    """Lines of "offset original new" for data.dat: the directory records
+    (unpacked size, packed size, Adler-32) of the levels in `records`."""
+    head, rows = lvbuild.read_dir(data_dir)
+    at, length = [(o, l) for n, o, l, a, d in rows if n == 'resDir'][0]
+    with open(data_dat, 'rb') as f:
+        f.seek(at)
+        old = f.read(length)
+    new = bytearray(old)
+    for name, level in records.items():
+        i = new.find(name.encode('latin1') + b'\0')
+        if i < 0:
+            raise SystemExit('no directory record for ' + name)
+        packed = len(zlib.compress(level, 9))
+        struct.pack_into('<3I', new, i + 64, len(level), 0x80000000 | packed, zlib.adler32(level) & 0xFFFFFFFF)
+    lines = ['# data.dat: offset, original bytes, new bytes (hex). Written by tools/build_levels.py.']
+    i = 0
+    while i < length:
+        if old[i] == new[i]:
+            i += 1
+            continue
+        j = i
+        while j < length and j - i < 16 and (old[j] != new[j] or (j + 1 < length and old[j + 1] != new[j + 1])):
+            j += 1
+        lines.append('%X %s %s' % (at + i, old[i:j].hex(), bytes(new[i:j]).hex()))
+        i = j
+    return '\n'.join(lines) + '\n'
+
+
+def main(data, out):
+    head, rows = lvbuild.read_dir(os.path.join(data, 'lvlPack00.dir'))
+    pack = open(os.path.join(data, 'lvlPack00.dat'), 'rb')
+
+    def entry(name):
+        for n, off, length, attr, depth in rows:
+            if n == name:
+                pack.seek(off)
+                return lvbuild.unpack_entry(pack.read(length))
+        raise SystemExit('lvlPack00 has no entry %s: is this the 30 June 2004 prototype?' % name)
+
+    level = space_level(entry)
+    os.makedirs(out, exist_ok=True)
+    lvbuild.rebuild_pack(os.path.join(data, 'lvlPack00.dir'), os.path.join(data, 'lvlPack00.dat'),
+                         os.path.join(out, 'lvlPack00.dir'), os.path.join(out, 'lvlPack00.dat'), {SPACE_ENTRY: level})
+    patch = resdir_patch(os.path.join(data, 'data.dir'), os.path.join(data, 'data.dat'), {SPACE_RECORD: level})
+    with open(os.path.join(out, 'data.dat.patch'), 'w', newline='\n') as f:
+        f.write(patch)
+    print('written to %s: lvlPack00.dat, lvlPack00.dir, data.dat.patch (%d change(s))' % (out, patch.count('\n') - 1))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    main(sys.argv[1], sys.argv[2])

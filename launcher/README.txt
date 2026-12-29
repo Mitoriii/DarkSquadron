@@ -1,0 +1,138 @@
+Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
+TRIAL VERSION 30, 29 December 2026 - with the OPERATION SANDSTORM campaign
+
+Installation
+1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
+   that holds darksquadron_prototype.xbe and the data folder. (If you used the
+   installer, it has already put them there.)
+2. Double-click Launch.bat.
+   The first launch creates a "game" subfolder (a copy of the game, about 480 MB)
+   and puts the campaign's levels in it. The original files are not modified.
+3. Press Enter twice: the campaign starts, on the graphics card.
+
+OPERATION SANDSTORM
+Eight missions flown for the Empire, made from what the prototype contains: its
+four levels, its craft, and a space battle that was on the disc but that the
+prototype never loads in single player. Each mission has objectives given over
+the radio (the two lines of text above "Prestige"), a result screen in the style
+of the Rogue Squadron games (time, enemies destroyed, accuracy, lives lost) and
+a medal: bronze, silver or gold, on time, kills and craft lost.
+You have three craft per mission. Lose all three, or miss a time limit, and the
+mission starts again. A completed mission leads to the next one.
+The best medal of each mission is kept in game\campaign.txt.
+
+ 1 First Strike     TIE Fighter, the city. Destroy the four sensor balloons
+                    (their guns shoot back), shoot down three X-wings, then
+                    stop two freighters before they escape (4 minutes).
+ 2 Hammer Fall      TIE Bomber. Bomb the five turbolasers east of the city: fly
+                    level over them and release with B. Then three X-wings,
+                    and two armed balloons to bring down within 3 minutes.
+ 3 Iron Patrol      AT-ST. Walk into the city (the radio line gives the distance
+                    to the next point), hold the plaza for two minutes while
+                    A-wings attack, then reach the north road within 3 minutes.
+ 4 Furball at Dusk  TIE Interceptor. Shoot down six X-wings. Then four Rebel
+                    aces come after you: they sit on your tail and fire. Turn
+                    hard, brake or boost to shake them, and shoot down six more
+                    within 5 minutes.
+ 5 Night Hunt       TIE Advanced. Twelve X-wings circle over the dunes. Shoot
+                    down five within 5 minutes, then five more. Mind the ground.
+ 6 Gunner's Chair   The gun port of a stranded shuttle. Shoot down four
+                    fighters, stop three Y-wing bombers before they release,
+                    then hold out until the Star Destroyer arrives.
+ 7 Safe Passage     Lambda shuttle. Lay three sensor buoys in the Rebel fighter
+                    lane (hold position on each marker), stay within range of
+                    the Rebel cruiser while it is scanned, without touching it,
+                    then get back to the Star Destroyer in time.
+ 8 Fleet Action     TIE Advanced. Six fighters, then both corvettes before they
+                    reach the line (3 minutes 30: one is slow, the other comes
+                    round again), then the Rebel cruiser itself (4 minutes).
+                    Break off before you hit a hull.
+
+What is new for the campaign, and is not in the prototype
+- The missions, their radio lines and their result screens. The text is drawn
+  by the game itself, in its own font.
+- Targets wait for you: in the prototype the balloons and freighters of the
+  city go down to one shot and the Imperial guns destroy them before you get
+  there. In a mission they take a few hits and only your fire counts.
+- Fire from your own side no longer hurts you (in the prototype, wingmen and
+  Imperial turbolasers damage the player's craft like anything else).
+- The space battle: the prototype's two-player level, rebuilt on your PC from
+  the prototype's own data so that the single-player game can run it. It takes
+  the place of the empty level "Shuttle (8)".
+- The gun port view of the shuttle was drawn as a grey screen by this port:
+  corrected.
+
+Also new in this trial
+- A freeze that could hit any level, about one game in ten (the picture stops,
+  the sound goes on): found and corrected. Two parts of the game were editing
+  the list of lens flare tests at the same time.
+- The city seen from the air had a black band along the horizon since trial
+  22 (the sand added for the AT-ST level showed through): corrected.
+- If the game does freeze, wait 30 seconds before you close the window. The
+  game notices that no picture has come and writes where it stopped into
+  log.txt (the lines that start with [WATCHDOG]). Send that file.
+
+Changing mission or level in game
+- F1 (or both stick buttons of the gamepad pressed together) opens a menu:
+  the eight missions with the medal won, then five levels in free flight (no
+  missions, the prototype as it is).
+  Up and down arrows or the D-pad, then Enter or A. A digit loads directly.
+  F1, Escape or B closes the menu.
+- The game reloads on the chosen mission: the window comes back in the same
+  place with a LOADING notice.
+- Launch.bat also asks at each launch: Enter alone carries on with the
+  campaign, a digit starts at that mission, F is free flight.
+
+Keyboard (letters as printed on a QWERTY layout)
+- Fly: W A S D, or numeric pad 8 4 2 6.
+- Fire: Z (button A). Missiles or bombs: X (button B). C and V: X and Y.
+- Brake: 1 (left trigger). Boost: 3 (right trigger).
+- Right stick: I J K L. D-pad: arrow keys. White and black: Q and E.
+- START: Enter. BACK: Backspace (opens and closes the prototype's debug menu).
+- The game window must be in the foreground.
+
+Gamepad
+- Xbox-type gamepads (XInput: Xbox 360, Xbox One, Xbox Series and compatibles) are
+  read directly: sticks, D-pad, A B X Y, triggers, LB = black, RB = white, START,
+  BACK (debug menu).
+- A DualShock 4 or DualSense (USB or Bluetooth), and other DirectInput gamepads,
+  are read through the Windows joystick interface when no Xbox-type gamepad is
+  found. Cross = A, Circle = B, Square = X, Triangle = Y, L1 = black, R1 = white,
+  L2 and R2 = triggers, Options = START, Share or the touchpad click = BACK,
+  L3 + R3 = the F1 menu.
+
+Renderer
+- Launch.bat asks for the renderer. Enter alone: the graphics card draws (OpenGL).
+  Type S for the software renderer: very slow, but a reference.
+- The window title shows the frames per second (FPS).
+
+Known problems
+- The missions were played from start to end by an automatic test pilot, not
+  by a person: the time limits and the number of hits each target takes may
+  need tuning. Say which mission feels too hard or too easy.
+- A freeze may still happen: one cause was found and corrected in this trial,
+  there may be others. Wait 30 seconds, close the window, launch again (the
+  mission starts over) and send log.txt.
+- If nothing shows after a minute, close the window and launch again: loading
+  can hang now and then. log.txt says where in that case too.
+- The sound can cut out after a long walk in the AT-ST level. If it does, send
+  log.txt.
+- Shots and flying craft pass through buildings. The AT-ST does not.
+- The radar shows noise around its rim.
+- The space battle has only been drawn here on an emulated graphics card: its
+  frame rate on a real one is not measured yet.
+
+Additions made in earlier trials (each can be switched off by removing its
+line from Launch.bat)
+- DS_ASSERT_CONTINUE=1: the prototype's own checks ("assert") are written to
+  log.txt and the game carries on, as a release build would.
+- DS_GROUND_TEXTURE=1 and DS_FAR_GROUND=1: sand on the ground of the AT-ST
+  level, and beyond the radius the game draws.
+- DS_BUILDINGS_ON_GROUND=1 and DS_BUILDING_COLLISION=1: the city's buildings
+  are lowered onto the ground, and the AT-ST cannot walk through them.
+- RECOMP_FLIP_PACING=1: the picture is held to 60 frames a second, the rate
+  the game was made for.
+- DS_RESTART_ON_NEXT_LEVEL=1: when the game wants another level, the program
+  starts over on it, as the F1 menu does.
+
+If something goes wrong, send the log.txt file created next to the exe.

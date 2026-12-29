@@ -1,0 +1,13 @@
+# Nothing of the game belongs in this repository: no executable, no game
+# data, no code translated from the game. The installer builds all of that
+# on your PC from your own copy of the prototype.
+*.exe
+*.xbe
+*.dat
+*.dir
+*.o
+*.obj
+__pycache__/
+work/
+build/
+log.txt

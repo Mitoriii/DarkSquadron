@@ -1,0 +1,5 @@
+# Every file is kept byte for byte, whatever the line-end settings of the
+# machine that clones the repository: the patch has to match the recompiler's
+# sources exactly, the batch files and the player's README have Windows line
+# ends, and everything else Unix ones.
+* -text

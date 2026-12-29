@@ -1,0 +1,84 @@
+# Test rig
+
+The missions were built and tested without a person at the controls: the game
+runs under Wine on a virtual screen, a test pilot inside the game flies the
+mission, and scripts collect the log, captures and, when the game stops moving,
+the call chain of every thread. These are the scripts. They are for Linux.
+
+Needs: Wine 9 or later, Xvfb, ImageMagick (`import`); for `stall.sh` the MinGW
+binutils, for `hpwatch.sh` gdb. A PC without a graphics card will do:
+Mesa's software OpenGL draws the game at a few frames a second, and
+`RECOMP_GL_NODRAW=1` skips the drawing when only the game logic matters.
+
+```
+export DS_GAME=/path/to/the/installed/game      # DarkSquadron.exe, Launch.bat, campaign/
+(cd "$DS_GAME" && wine cmd /c Launch.bat)       # once: it prepares the game folder
+tools/dev/play.sh run1 1 180 DS_TEST_BOT=mission RECOMP_GL_NODRAW=1
+grep '^\[CAMPAIGN\]' /tmp/ds-out/run1.log
+```
+
+| Script | What it does |
+| --- | --- |
+| `rig.sh` | Settings shared by the others: where the game is, the launcher's settings, how to stop the game by process id. |
+| `play.sh TAG MISSION SECS [NAME=value ...]` | Plays a mission, follows the game through its restarts, captures every 5 seconds. |
+| `stall.sh TAG MISSION SECS [...]` | The same with the test pilot and the freeze watchdog on a short fuse; prints the watchdog's report, if there is one, with the names of the functions. |
+| `sym.py NM_FILE FILE` | Puts the names of the functions back into a watchdog report (any `log.txt`, also one sent by a player, given the `nm` listing of the same build) or into a gdb dump. |
+| `hpwatch.sh TAG MISSION SECS [...]` | Reports every write to the hit points of the player's craft, by code address. |
+| `menu.sh TAG [WAIT] [KEY ...]` | Starts the campaign as the launcher does, opens the F1 menu, presses keys, captures each step. |
+| `key.c` | The small Windows program `menu.sh` uses to press a key in the game's window. |
+
+One run at a time: two games in one Wine prefix share its drive cache, the
+campaign writes its level choice into the game folder, and a script that ends
+stops every game started from that folder (a second run started too early
+loses its game in mid-flight: its log just stops, which looks like a freeze and
+is not one). `play.sh` and `menu.sh` refuse to start while another test runs.
+
+## Switches read by the game
+
+All are environment variables; `play.sh` passes on any `NAME=value` given
+after its three arguments.
+
+| Variable | Effect |
+| --- | --- |
+| `DS_CAMPAIGN_LOG=1` | `[CAMPAIGN]` lines: mission start, each phase, radio lines, result. Launch.bat sets it. |
+| `DS_TEST_BOT=mission` | The test pilot flies the current phase: it shoots what the phase asks for, flies to its points, mans the gun port. `DS_TEST_BOT=124,s54` makes it hunt a type or a serial number instead. |
+| `DS_TEST_BOT_GEO=1` | `[GEO]` lines every 2 seconds: the pilot's position, heading and speed and its target's. |
+| `DS_TEST_KILL="type,first,every,count;..."` | Destroys `count` objects of a type, the first at `first` seconds, then one every `every` seconds: passes a phase the pilot is too slow for. |
+| `DS_TEST_SERIAL="serial,time;..."` | Destroys one level object at a time. |
+| `DS_TEST_DIE="t1,t2"` | Destroys the player's craft at these times (tests the lives and the failure screen). |
+| `DS_TEST_OBJECTS=<seconds>` | Every so many seconds, how many objects of each type are alive. |
+| `DS_TEST_WATCH=<types>` | `[WATCH]` lines with the position and hit points of every object of these types. |
+| `DS_KILLLOG=1`, `DS_HITLOG=<n>` | Every destruction; the first n hits. |
+| `DS_HITLOG_PLAYER=1` | `[HITPLAYER]` lines: who hit the player, with what, for how much. |
+| `DS_HPLOG=1` | The address of the player's hit points (for `hpwatch.sh`). |
+| `DS_STATLOG=1` | The game's own statistics (shots, hits, kills, lives, time). |
+| `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (30 unless set, 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_WATCHDOG_TEST=<n>` | One such report n seconds after the start, whatever the game is doing. |
+| `DS_TEST_FREEZE=<n>` | Freezes the game for good at its n-th frame, to see the watchdog work. |
+| `DS_CRAFT=<id>` | Flies another craft (10 TIE, 11 Interceptor, 12 Bomber, 14 Advanced, 16 shuttle, 17 gun port, 26 AT-ST; 0 X-wing, 6 Falcon...). |
+| `DS_TEAM=<n>` | Puts the player on a side (1 Rebel, 2 Imperial). |
+| `RECOMP_GL_NODRAW=1` | Nothing is drawn. |
+| `RECOMP_GL_STATS=1`, `RECOMP_KSTATS=1` | Frame rate and batch counts; time spent in each kernel call. |
+
+How fast a test runs here is not how fast the game runs on a PC with a
+graphics card: under 30 frames a second the game slows down, as it did on the
+console. Without drawing, the city and the space battle run at about real time.
+
+## Reading a freeze report
+
+When no frame has come for 30 seconds the game writes into its log where each
+of its threads is, innermost function first:
+
+```
+[WATCHDOG] the game has drawn no frame for 30 s (last frame 5231). Level 8. Mask lock: thread 604, depth 1. ...
+[WATCHDOG]  thread 36: exe+0x1BBA555 exe+0x1BBB24D ... kernel32.dll+0x293D1 ntdll.dll+0x5598B
+```
+
+`sym.py` turns the `exe+0x...` offsets into names, given the symbols of the
+same build (`nm` on the exe the installer made; a stripped copy has the same
+offsets). Functions of the game are named after their address in the Xbox
+executable, so the chain of the first thread listed (the game's main thread)
+reads as the game's own call chain; `nv2a_ack_thread` is the graphics
+processor, `kernel_timer_thread` delivers the interrupts, `mcpx_apu_frame_thread`
+is the sound chip. A long level load can trigger a report too: the log then
+says `frames are coming again`.
