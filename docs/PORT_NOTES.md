@@ -211,3 +211,27 @@ hold it back.
 - From the air, the far ground of the night desert fades to black.
 - Under heavy CPU load the game trips its own asserts: it relies on the console's thread
   priorities.
+
+## Cockpit view
+
+The game draws solid models in two passes: the first into a 640x470 buffer
+(textures and lighting), the second into the picture with that buffer as
+texture 0 and the haze as two colours worked out per vertex (extinction
+multiplies, in-scatter adds). Three defects showed in the cockpit view, all
+corrected in the GL renderer (`nv2a_gl.inc`), none in the software renderer:
+
+- Rows of pixels missing: the second pass tests LEQUAL against the depth the
+  first pass wrote, with another vertex program, and loses by a few bits near
+  the eye. A polygon offset on those batches (`RECOMP_GL_PASS2_BIAS`, 0 = off).
+- One flat colour, the haze: the cockpit is drawn at the origin with a view of
+  its own, but the haze is worked out from the eye's place in the world
+  (c[101]), so over kilometres. For such batches the eye is taken at the
+  origin (`RECOMP_GL_COCKPIT_EYE=0` = off).
+- Black once the haze is gone: the second pass looks the first one up at
+  coordinates worked out with the view of the world. For such batches the
+  buffer is read at the pixel being drawn.
+
+In space there is no haze and the prototype's cockpit shows as it is; that is
+why the defect only showed in the atmosphere levels. `RECOMP_GL_COCKPIT_SHOW`,
+`_SHOW2`, `_SHOW3`, `RECOMP_GL_COCKPIT_UV` and `RECOMP_GL_PASS2_SHOW` are
+diagnostics.

@@ -674,10 +674,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..019ba8d
+index 0000000..e298da3
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2445 @@
+@@ -0,0 +1,2503 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -821,6 +821,7 @@ index 0000000..019ba8d
 +    Nv2aCombiner rc;                    /* constants zeroed                    */
 +    uint32_t use_rc, alpha_func, dot_mapping, other_input, clip_plane_mode;
 +    uint32_t depth_equal;               /* the equal-depth test, in the shader */
++    uint32_t cockpit;                   /* first pass of a model drawn around the eye: its texture, unlit */
 +    uint32_t vsh;                       /* 0: vertices come transformed; else the title's program, index + 1 */
 +    uint32_t tex_kind[4];               /* 0 none, 1 2D, 2 cube                */
 +} NvglKey;
@@ -1796,6 +1797,18 @@ index 0000000..019ba8d
 + * programs and their depths differ in the last bits; close to the eye (the
 + * cockpit) the second pass lost rows of pixels. It is drawn a hair nearer.
 + * RECOMP_GL_PASS2_BIAS=<units>, 0 turns it off. */
++/* A model that sits at the origin (c[2..4], its matrix) and is seen through
++ * a view of its own that does not move (c[8..11]): the cockpit. RECOMP_GL_COCKPIT_EYE=0:
++ * never. */
++static int nvgl_around_eye(void)
++{
++    static int on = -1;
++    const float *c = (const float *)nv2a_vsh_constants();
++    if (on < 0) { const char *e = getenv("RECOMP_GL_COCKPIT_EYE"); on = !(e && e[0] == '0'); }
++    return on && fabsf(c[11]) + fabsf(c[15]) + fabsf(c[19]) < 10.0f
++              && c[35] == 0.0f && c[39] == 0.0f && c[47] == 0.0f;
++}
++
 +static float nvgl_second_pass_bias(void)
 +{
 +    static float v = -1.0f;
@@ -1968,6 +1981,15 @@ index 0000000..019ba8d
 +            break;
 +        }
 +    }
++    /* The second pass of the cockpit reads the first one at the wrong place
++     * of the buffer (its coordinates are worked out with the view of the
++     * world, not the cockpit's): it is read at the pixel being drawn.
++     * RECOMP_GL_COCKPIT_UV: another vec2 (DSDBG). */
++    if (k->cockpit >= 3 && k->tex_kind[0] == 1) {
++        const char *e = getenv("RECOMP_GL_COCKPIT_UV");
++        nvgl_cat(s, "  S0 = texture2D(uTex0, %s);\n",
++                 e && e[0] ? e : "gl_FragCoord.xy / vec2(640.0, 470.0)");
++    }
 +    nvgl_cat(s, "  vec4 T0 = S0, T1 = S1, T2 = S2, T3 = S3;\n");
 +    if (any_dot) {                              /* rc_dot_stages */
 +        for (st = 1; st < 4; st++)
@@ -2097,6 +2119,20 @@ index 0000000..019ba8d
 +            nvgl_cat(s, "  if (!(floor(o.a * 255.0 + 0.5) %s uAref)) discard;\n", op[f]);
 +    }
 +    nvgl_cat(s, "  if (uForceA >= 0.0) o.a = uForceA;\n");
++    /* The first pass of the cockpit comes out black in the prototype (its
++     * lighting is worked out for a place in the world the cockpit is not at):
++     * the cockpit's own texture is shown as it is. */
++    if (k->cockpit) {   /* DSDBG: RECOMP_GL_COCKPIT_SHOW / _SHOW2, a GLSL vec3 */
++        const char *e = getenv(k->cockpit == 1 ? "RECOMP_GL_COCKPIT_SHOW" : k->cockpit == 2 ? "RECOMP_GL_COCKPIT_SHOW2"
++                             : "RECOMP_GL_COCKPIT_SHOW3");
++        if (e && e[0])
++            nvgl_cat(s, "  o.rgb = %s;\n", e);
++    }
++    {   /* RECOMP_GL_PASS2_SHOW=0, 1 or 2: the second pass shows that input alone (DSDBG) */
++        const char *e = getenv("RECOMP_GL_PASS2_SHOW");
++        if (e && k->use_rc && rc->stage_program == 0x01081u && e[0] >= '0' && e[0] <= '2')
++            nvgl_cat(s, "  o.rgb = %s.rgb;\n", e[0] == '0' ? "S0" : e[0] == '1' ? "S1" : "S2");
++    }
 +    nvgl_cat(s, "  gl_FragColor = o;\n}\n");
 +}
 +
@@ -2342,6 +2378,11 @@ index 0000000..019ba8d
 +    }
 +    if (s_gpu.alpha_test)
 +        k.alpha_func = 0x8 | (s_gpu.alpha_func & 7);
++    if (k.use_rc && nvgl_around_eye())
++        k.cockpit = s_gpu.rc.stage_program == 0x00461u ? 1
++                  : s_gpu.rc.stage_program == 0x62E21u ? 2
++                  : s_gpu.rc.stage_program == 0x01081u ? 3
++                  : s_gpu.rc.stage_program == 0x21021u ? 4 : 0;
 +    /* A second pass over geometry already in the depth buffer (lighting over
 +     * albedo) tests for equal depth. Two fragment shaders need not arrive at
 +     * the same depth to the last bit on every host GPU, and one bit off is a
@@ -2874,7 +2915,24 @@ index 0000000..019ba8d
 +        }
 +    }
 +
-+    cg_Constants(p, (const float *)nv2a_vsh_constants());
++    {
++        /* The game's haze: its vertex programs take the distance from the eye
++         * (c[101], in world space) to the vertex put in the world by c[2..4].
++         * The cockpit of the flying craft is drawn around the eye in a space of
++         * its own, at the origin, and the prototype leaves c[101] at the eye's
++         * place in the world: the cockpit is hazed as if it were that far away,
++         * one flat colour. For a model that sits at the origin while the eye is
++         * far from it, the eye is taken to be at the origin too.
++         * RECOMP_GL_COCKPIT_EYE=0 leaves the constants alone. */
++        const float *c = (const float *)nv2a_vsh_constants();
++        if (nvgl_around_eye()) {
++            static float local[192 * 4];
++            memcpy(local, c, sizeof local);
++            local[404] = local[405] = local[406] = 0.0f;
++            c = local;
++        }
++        cg_Constants(p, c);
++    }
 +    xf[0] = s_gpu.aa_sx; xf[1] = s_gpu.aa_sy; xf[2] = near_z; xf[3] = 0.0f;
 +    cg_Uniform(p, NVGL_U_XF, p->u_xf, 4, 1, xf);
 +    fp[0] = s_gpu.fog_param[0]; fp[1] = s_gpu.fog_param[1];
