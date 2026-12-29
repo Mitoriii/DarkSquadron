@@ -74,6 +74,14 @@ fails with the `late` line. `start`, `progress` (takes the number left) and `don
 radio lines. A mission also fails when the player has no craft left; a failed mission
 starts again, a completed one leads to the next.
 
+`goal` is the objective as the pause menu lists it ("Destroy the sensor balloons."). A
+phase without one belongs to the objective before it: Iron Patrol's walk to the plaza is
+two phases and one objective. The menu is the game's own, with its bullets; an objective
+gets its tick when a phase of the next one begins. The prototype's table of texts has no
+objectives for its levels, and its menu showed those of Rogue Squadron's Death Star attack
+instead (it still does in free flight). "Abort mission" in that menu starts the mission
+over.
+
 The medal: gold needs the gold time, the gold kills and no craft lost; silver its time and
 kills and one craft lost at most; bronze its time and kills.
 
@@ -97,7 +105,8 @@ runs.
 | `RECOMP_GL_NODRAW=1` | nothing is drawn: the game logic runs at or above real time on a machine with no graphics card |
 
 `tools/dev/play.sh TAG MISSION SECONDS [VARIABLE=value…]` plays a mission that way and keeps
-the log and a screen capture every five seconds.
+the log and a screen capture every five seconds. `tools/dev/pause.sh` opens the pause menu
+and presses keys in it.
 
 Results of the last runs (29 December 2026), on the executable the installer builds, with
 the launcher's settings, the test pilot and no drawing. A completed mission starts the next

@@ -1469,6 +1469,14 @@ void ds_line_colour(int line, unsigned r, unsigned g, unsigned b)
     for (k = 0; k < 4; k++) { a[0] = k; a[1] = r; a[2] = g; a[3] = b; a[4] = 255; ds_call(sub_0006DF40, ds_line[line], 0, 5, a); }
 }
 
+/* The lines leave the screen until the next frame of play shows them again:
+ * for the pause menu, which the game draws over a frozen picture. */
+void ds_lines_hide(void)
+{
+    int i;
+    for (i = 0; i < DS_LINES; i++) if (ds_line[i]) MEM8(ds_line[i] + 1) = 0;
+}
+
 void sub_002B0FE0(void)
 {
     int i;
@@ -1506,6 +1514,11 @@ void sub_002B0D10(void)
     }
     pt = MEM32(prof + 0x1C);
     vis = pt > 0x10000 ? MEM8(pt + 1) : 0;
+    /* uiGamePause.cpp: START was pressed (byte 0x9ED572) or the pause menu is
+     * up (0x9ED571). The game slows to a stop over a few frames before the
+     * menu opens, and the picture it stops on stays behind the menu: the lines
+     * go at once, so that they are not in it. */
+    if (MEM8(0x9ED571) || MEM8(0x9ED572)) vis = 0;
     for (i = 0; i < DS_LINES; i++) {
         if (!ds_line[i]) continue;
         if (strcmp(ds_line_text[i], ds_line_shown[i])) {

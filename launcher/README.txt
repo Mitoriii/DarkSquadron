@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 30, 29 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 31, 29 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
@@ -14,9 +14,10 @@ OPERATION SANDSTORM
 Eight missions flown for the Empire, made from what the prototype contains: its
 four levels, its craft, and a space battle that was on the disc but that the
 prototype never loads in single player. Each mission has objectives given over
-the radio (the two lines of text above "Prestige"), a result screen in the style
-of the Rogue Squadron games (time, enemies destroyed, accuracy, lives lost) and
-a medal: bronze, silver or gold, on time, kills and craft lost.
+the radio (the two lines of text above "Prestige") and listed in the pause menu
+(START), a result screen in the style of the Rogue Squadron games (time, enemies
+destroyed, accuracy, lives lost) and a medal: bronze, silver or gold, on time,
+kills and craft lost.
 You have three craft per mission. Lose all three, or miss a time limit, and the
 mission starts again. A completed mission leads to the next one.
 The best medal of each mission is kept in game\campaign.txt.
@@ -48,6 +49,17 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 31
+- The pause menu (START) lists the objectives of the mission, with a tick on
+  those that are met. The prototype showed three lines of Rogue Squadron's
+  Death Star mission there ("Destroy all Deflection Towers."): its table of
+  texts has no objectives for its own levels. In free flight the menu is left
+  as the prototype has it.
+- "Abort mission" in the pause menu starts the mission over. In trial 30 it
+  left the game stuck on "Are you sure?" during a mission.
+- The radio line, the clock and the mission title leave the screen while the
+  game is paused: they lay across the menu.
+
 What is new for the campaign, and is not in the prototype
 - The missions, their radio lines and their result screens. The text is drawn
   by the game itself, in its own font.
@@ -62,7 +74,7 @@ What is new for the campaign, and is not in the prototype
 - The gun port view of the shuttle was drawn as a grey screen by this port:
   corrected.
 
-Also new in this trial
+Also new in trial 30
 - A freeze that could hit any level, about one game in ten (the picture stops,
   the sound goes on): found and corrected. Two parts of the game were editing
   the list of lens flare tests at the same time.
@@ -110,7 +122,7 @@ Known problems
 - The missions were played from start to end by an automatic test pilot, not
   by a person: the time limits and the number of hits each target takes may
   need tuning. Say which mission feels too hard or too easy.
-- A freeze may still happen: one cause was found and corrected in this trial,
+- A freeze may still happen: one cause was found and corrected in trial 30,
   there may be others. Wait 30 seconds, close the window, launch again (the
   mission starts over) and send log.txt.
 - If nothing shows after a minute, close the window and launch again: loading

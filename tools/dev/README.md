@@ -25,13 +25,14 @@ grep '^\[CAMPAIGN\]' /tmp/ds-out/run1.log
 | `sym.py NM_FILE FILE` | Puts the names of the functions back into a watchdog report (any `log.txt`, also one sent by a player, given the `nm` listing of the same build) or into a gdb dump. |
 | `hpwatch.sh TAG MISSION SECS [...]` | Reports every write to the hit points of the player's craft, by code address. |
 | `menu.sh TAG [WAIT] [KEY ...]` | Starts the campaign as the launcher does, opens the F1 menu, presses keys, captures each step. |
-| `key.c` | The small Windows program `menu.sh` uses to press a key in the game's window. |
+| `pause.sh TAG MISSION WAIT [KEY ...] [NAME=value ...]` | Plays a mission (0 = free flight), opens the game's pause menu with START, presses keys, captures each step. |
+| `key.c` | The small Windows program `menu.sh` and `pause.sh` use to press a key in the game's window. |
 
 One run at a time: two games in one Wine prefix share its drive cache, the
 campaign writes its level choice into the game folder, and a script that ends
 stops every game started from that folder (a second run started too early
 loses its game in mid-flight: its log just stops, which looks like a freeze and
-is not one). `play.sh` and `menu.sh` refuse to start while another test runs.
+is not one). `play.sh`, `menu.sh` and `pause.sh` refuse to start while another test runs.
 
 ## Switches read by the game
 

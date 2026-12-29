@@ -31,6 +31,9 @@
   "sub_000546A0",
   "sub_000547B0"
  ],
+ "recomp_0008.c": [
+  "sub_0006DAA0"
+ ],
  "recomp_0010.c": [
   "sub_00086BB0"
  ],
@@ -39,6 +42,9 @@
  ],
  "recomp_0013.c": [
   "sub_000B5280"
+ ],
+ "recomp_0014.c": [
+  "sub_000BE380"
  ],
  "recomp_0015.c": [
   "sub_000C66C0",
@@ -86,6 +92,9 @@
   "sub_002B0D10",
   "sub_002B0ED0",
   "sub_002B0FE0"
+ ],
+ "recomp_0093.c": [
+  "sub_002EC030"
  ],
  "recomp_0110.c": [
   "sub_003CEFE0"

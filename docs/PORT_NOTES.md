@@ -37,7 +37,7 @@ must match the recompiler's sources byte for byte.
 
 ### Wrapping a function of the game
 
-`tools/gen_renames.json` lists 49 functions. `apply_gen_fixes.py` renames each to
+`tools/gen_renames.json` lists 52 functions. `apply_gen_fixes.py` renames each to
 `sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
 the original name, which does its work and calls the original (or not). In a wrapper the
 arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
@@ -138,6 +138,20 @@ nargs, args)` calls a function of the game from host code.
   position, `sub_0006EDD0` string, `sub_0006DF40` colour). The "Prestige" line of the HUD is
   created, refreshed and destroyed by three functions (`sub_002B0ED0`, `sub_002B0D10`,
   `sub_002B0FE0`); the missions' lines live and die with it.
+- Pause menu (`uiGamePause.cpp`): set up each time it opens (`sub_002EE710`), byte
+  `0x9ED571` = 1 while it is up. Its objectives are up to 15 lines of text (objects at
+  `0x9ED704`) built by `sub_002EC030(level id)` from the table of texts (`textData.cpp`:
+  `sub_000BE380` finds a key, `sub_000BE400` returns its record, text in UTF-16 at +0x94),
+  keys `PauseMenu/Objectives/<id>/<n>`. `sub_002EC340` picks the id: the level's name if the
+  table has it, else one of Rogue Squadron's (`l01` to `l10`, `b01`, `b02`, `b05`) by level
+  number, `l01` for the prototype's levels. Bit masks: `0x9ED7FC` objective met (a tick
+  instead of the bullet, another colour), `0x9ED800` objective hidden; the level scripts
+  set them through `sub_002EBFA0(objective, state)`. In a mission the builder runs
+  unchanged and `ds_campaign.c` answers its lookups with the mission's own lines.
+  "Abort mission" calls the end of level with success 0 while the menu is up.
+  START sets byte `0x9ED572`, the game slows to a stop over a few frames, and the picture
+  it stops on stays behind the menu (a texture, handle at `0x9ED820`): the port's own
+  lines of text are hidden from the moment START is pressed, so that they are not in it.
 - Flying: left trigger brakes, right trigger boosts (TIE Advanced: 79, 141 and 197 units a
   second). The player's bolts travel about 1,000 units a second and die after 1,100 units.
 

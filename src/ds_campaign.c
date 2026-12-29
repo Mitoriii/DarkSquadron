@@ -31,6 +31,7 @@ extern void sub_0011C0F0(void);         /* damage handler: take a hit (hit, bool
 #define PROFILE 0x9EBB78u               /* playerProfile: +4 = prestige */
 #define STATS() MEM32(0x67FA68)         /* player 0's statistics (see ds_fixes.c) */
 #define LIVES() ((int)MEM32(0x9BCE00))
+#define PAUSE_OPEN 0x9ED571u            /* uiGamePause.cpp: a byte, 1 while the pause menu is up */
 
 /* ---- live objects ----------------------------------------------------------
  * WObject.cpp: nodes at [0x9A92FC] (8 bytes each, +4 = object number or -1),
@@ -130,6 +131,7 @@ typedef struct {
     int protect;                /* a type that must not be destroyed during the phase, 0 = none */
     const char *lost;           /* radio line when it is */
     int follow;                 /* K_REACH, K_WAIT: the point is this level object (serial number), wherever it goes; x, z = where to look until it shows up */
+    const char *goal;           /* the objective as the pause menu lists it; none = this phase is part of the objective before it */
 } ds_phase_t;
 
 /* A change to the records of a level's objects, made as each object is set
@@ -167,41 +169,41 @@ static const unsigned short balloons_lz[] = { 474, 475 };               /* the t
 static const ds_phase_t ph_night_hunt[] = {
     { K_TYPE_PLAYER, 124, 5, 0, 0, 300, "A Rebel supply flight is holding over the dunes, waiting for its escort. Shoot down five X-wings before it arrives.",
       "X-wing destroyed. %d left in this flight.", "First flight destroyed. The rest are scattering.",
-      "The escort has arrived. Mission failed." },
+      "The escort has arrived. Mission failed.", .goal = "Shoot down five X-wings." },
     { K_TYPE_PLAYER, 124, 5, 0, 0, 300, "Run five more down before they leave the sector.",
       "X-wing destroyed. %d to go.", "Supply line cut. Return to base, Dark Squadron.",
-      "The supply flight has left the sector." },
+      "The supply flight has left the sector.", .goal = "Shoot down five more X-wings." },
 };
 static const ds_phase_t ph_hammer_fall[] = {
     { K_SERIALS, 0, 0, guns_city, 5, 0, "Bomber group, silence the five turbolasers east of the city before the landing.",
-      "Battery destroyed. %d to go.", "All batteries are silent. Landing craft inbound." },
+      "Battery destroyed. %d to go.", "All batteries are silent. Landing craft inbound.", .goal = "Destroy the five turbolasers." },
     { K_TYPE_PLAYER, 124, 3, 0, 0, 0, "X-wings are scrambling from the city. Shoot down three of them.",
-      "X-wing destroyed. %d to go.", "Their fighter cover is broken. Two armed balloons still cover the landing zone." },
+      "X-wing destroyed. %d to go.", "Their fighter cover is broken. Two armed balloons still cover the landing zone.", .goal = "Shoot down three X-wings." },
     { K_SERIALS, 0, 0, balloons_lz, 2, 180, "Bring down both balloons before the landing craft comes into their range.",
-      "Balloon destroyed. %d to go.", "The landing zone is clear. Walkers are on the ground. Well done.", "The landing craft flew into their guns." },
+      "Balloon destroyed. %d to go.", "The landing zone is clear. Walkers are on the ground. Well done.", "The landing craft flew into their guns.", .goal = "Destroy both armed balloons." },
 };
 static const ds_phase_t ph_first_strike[] = {
     { K_TYPE_PLAYER, 70, 4, 0, 0, 0, "Dark Squadron, destroy the four sensor balloons over the city. Watch their guns.",
-      "Sensor balloon destroyed. %d to go.", "All sensor balloons are down. The city is blind." },
+      "Sensor balloon destroyed. %d to go.", "All sensor balloons are down. The city is blind.", .goal = "Destroy the sensor balloons." },
     { K_TYPE_PLAYER, 124, 3, 0, 0, 0, "The Star Destroyer is moving in. Shoot down three of the X-wings going after it.",
-      "X-wing destroyed. %d to go.", "The Star Destroyer is clear." },
+      "X-wing destroyed. %d to go.", "The Star Destroyer is clear.", .goal = "Shoot down three X-wings." },
     { K_TYPE_PLAYER, 127, 2, 0, 0, 240, "Freighters are running for orbit. Stop two of them.",
       "Freighter destroyed. %d to go.", "No one leaves this city. Well done, Dark Squadron.",
-      "The freighters have escaped." },
+      "The freighters have escaped.", .goal = "Stop two freighters." },
 };
 static const ds_phase_t ph_iron_patrol[] = {
-    { K_REACH, 0, 0, 0, 0, 0, "Walker one, move up into the city. Watch the rooftops.", 0, 0, 0, 11510.0f, 5870.0f, 40.0f },
+    { K_REACH, 0, 0, 0, 0, 0, "Walker one, move up into the city. Watch the rooftops.", 0, 0, 0, 11510.0f, 5870.0f, 40.0f, .goal = "Reach the plaza." },
     { K_REACH, 0, 0, 0, 0, 0, 0, 0, "You are on the plaza.", 0, 11660.0f, 6080.0f, 40.0f },
     { K_WAIT, 0, 120, 0, 0, 0, "A-wings inbound. Stay on the plaza until the column arrives, and bring down what you can.", 0, "The column is through. Move to the north road.",
-      0, 11660.0f, 6080.0f, 130.0f },
+      0, 11660.0f, 6080.0f, 130.0f, .goal = "Hold the plaza for two minutes." },
     { K_REACH, 0, 0, 0, 0, 180, 0, 0, "Extraction point reached. Good work, walker one.",
-      "The column left without you.", 11540.0f, 6680.0f, 45.0f },
+      "The column left without you.", 11540.0f, 6680.0f, 45.0f, .goal = "Reach the north road." },
 };
 static const ds_phase_t ph_furball[] = {
     { K_TYPE_PLAYER, 124, 6, 0, 0, 0, "Rebel fighters have the squadron pinned over the desert. Shoot down six X-wings, and keep moving: they shoot back.",
-      "X-wing destroyed. %d to go.", "They are breaking. Now their aces are coming for you." },
+      "X-wing destroyed. %d to go.", "They are breaking. Now their aces are coming for you.", .goal = "Shoot down six X-wings." },
     { K_TYPE_PLAYER, 124, 6, 0, 0, 300, "Four Rebel aces are hunting you. Shake them off your tail and shoot down six more X-wings before the squadron breaks.",
-      "X-wing destroyed. %d to go.", "The sky is ours. Outstanding, Dark Squadron.", "The squadron has broken off. Mission failed." },
+      "X-wing destroyed. %d to go.", "The sky is ours. Outstanding, Dark Squadron.", "The squadron has broken off. Mission failed.", .goal = "Shoot down six more X-wings." },
 };
 
 /* Act II plays on the space battle (prototype01:8, which tools/build_levels.py
@@ -217,10 +219,10 @@ static const unsigned short sp_cruiser[] = { 52 };
 
 static const ds_phase_t ph_gunner[] = {
     { K_GROUP, 0, 4, rebel_fighters, 4, 0, "Engines are dead and Rebel fighters are coming down the lane. Man the gun port and shoot down four of them.",
-      "Fighter destroyed. %d to go.", "Good shooting. Bombers are forming up behind them." },
+      "Fighter destroyed. %d to go.", "Good shooting. Bombers are forming up behind them.", .goal = "Shoot down four Rebel fighters." },
     { K_TYPE_PLAYER, 125, 3, 0, 0, 150, "Y-wings are lining up on us. Stop three of them before they release.",
-      "Bomber destroyed. %d to go.", "The bombers are finished. The Star Destroyer is one minute out.", "The bombers got through to us." },
-    { K_WAIT, 0, 75, 0, 0, 0, "Hold them off until the tractor beam has us.", 0, "Tractor beam locked on. Welcome aboard, gunner." },
+      "Bomber destroyed. %d to go.", "The bombers are finished. The Star Destroyer is one minute out.", "The bombers got through to us.", .goal = "Stop three Y-wings." },
+    { K_WAIT, 0, 75, 0, 0, 0, "Hold them off until the tractor beam has us.", 0, "Tractor beam locked on. Welcome aboard, gunner.", .goal = "Hold out until help arrives." },
 };
 /* The shuttle sits at the end of the lane the Rebel flocks come down (the
  * A-wings' spline: x -1655, from z 2476 to z -1600, 24 seconds), looking up
@@ -241,13 +243,13 @@ static const struct ds_edit ed_space[] = {
 
 static const ds_phase_t ph_passage[] = {
     { K_WAIT, 0, 6, 0, 0, 0, "The Rebels are feeding fighters down a lane from their cruiser. Lay three sensor buoys in it: hold on each marker while the buoy deploys.", 0,
-      "Buoy one is transmitting. Next marker, up the lane.", 0, -1655.0f, -1500.0f, 250.0f },
+      "Buoy one is transmitting. Next marker, up the lane.", 0, -1655.0f, -1500.0f, 250.0f, .goal = "Lay three sensor buoys." },
     { K_WAIT, 0, 6, 0, 0, 0, 0, 0, "Buoy two is transmitting. One more.", 0, -1655.0f, -300.0f, 250.0f },
     { K_WAIT, 0, 6, 0, 0, 0, 0, 0, "All three buoys are up. The cruiser is passing on your right.", 0, -1655.0f, 900.0f, 250.0f },
     { K_WAIT, 0, 20, 0, 0, 0, "Get inside sensor range of the cruiser and stay with it while we read its shields. Keep clear of its hull.", 0,
-      "We have its shield codes. Run for the Star Destroyer, shuttle.", 0, -970.0f, 400.0f, 700.0f, 0, 0, 52 },
+      "We have its shield codes. Run for the Star Destroyer, shuttle.", 0, -970.0f, 400.0f, 700.0f, 0, 0, 52, .goal = "Scan the Rebel cruiser." },
     { K_REACH, 0, 0, 0, 0, 100, 0, 0, "The shuttle is in the tractor beam. The fleet has everything it needs.",
-      "The fleet could not wait for you.", -2066.0f, -3400.0f, 300.0f },
+      "The fleet could not wait for you.", -2066.0f, -3400.0f, 300.0f, .goal = "Return to the Star Destroyer." },
 };
 /* The fighters' lane is the A-wings' spline: x -1650, from z 2476 down to
  * z -1600 at 165 units a second. The cruiser (52) comes down x -970 from
@@ -265,11 +267,11 @@ static const struct ds_poke pk_passage[] = {
 
 static const ds_phase_t ph_fleet[] = {
     { K_GROUP, 0, 6, rebel_fighters, 4, 0, "The Rebel fleet is committed. Dark Squadron, break their fighter screen: six kills.",
-      "Fighter destroyed. %d to go.", "Their screen is thinning. Two corvettes are making a run at the Star Destroyers." },
+      "Fighter destroyed. %d to go.", "Their screen is thinning. Two corvettes are making a run at the Star Destroyers.", .goal = "Destroy six Rebel fighters." },
     { K_SERIALS, 0, 0, sp_corvettes, 2, 210, "Stop both corvettes before they reach the line.",
-      "Corvette destroyed. %d to go.", "Both corvettes are gone. Their cruiser is alone.", "The corvettes broke through the line." },
+      "Corvette destroyed. %d to go.", "Both corvettes are gone. Their cruiser is alone.", "The corvettes broke through the line.", .goal = "Stop both corvettes." },
     { K_SERIALS, 0, 0, sp_cruiser, 1, 240, "All fighters, attack the Rebel cruiser before it brings its guns to bear. Break off before you hit the hull.", 0,
-      "The cruiser is breaking up. The battle is ours, Dark Squadron.", "The cruiser has broken the line." },
+      "The cruiser is breaking up. The battle is ours, Dark Squadron.", "The cruiser has broken the line.", .goal = "Destroy the Rebel cruiser." },
 };
 static const struct ds_stage st_fleet[] = {
     { 7, 0, 0 }, { 11, 0, 10 }, { 41, 0, 0 }, { 57, 0, 0 }, { 89, 0, 40 }, { 90, 0, 70 },
@@ -665,6 +667,10 @@ int ds_campaign_keep_running(void)
 int ds_campaign_level_end(int success)
 {
     if (!ds_campaign_on() || M.id < 0 || M.state == S_OFF) return 0;
+    if (!success && MEM8(PAUSE_OPEN)) {         /* "Abort mission", confirmed in the pause menu: the mission starts over */
+        ds_goto_mission(M.state == S_WON ? (M.id + 1) % N_MISSIONS : M.id, "mission aborted");
+        return 1;
+    }
     end_frame = frame_no;
     if (!success) M.out_of_lives = 1;   /* the only failure the prototype knows: no craft left */
     else M.script_done = 1;
@@ -1399,3 +1405,85 @@ static void frame(void)
     }
 }
 
+
+/* ---- the pause menu's objectives -------------------------------------------
+ * uiGamePause.cpp lists a level's objectives above PAUSED: up to 15 lines,
+ * each with a bullet, or with a tick and another colour once it is met
+ * (bit masks at 0x9ED7FC, met, and 0x9ED800, not shown; sub_002EBFA0 sets
+ * them for the level scripts). sub_002EC030(level id) builds the lines each
+ * time the menu opens, from the game's table of texts: the keys
+ * "PauseMenu/Objectives/<id>/<n>", n from 1 until a key is missing. The
+ * prototype's levels have no entry there, so the menu falls back on "l01",
+ * Rogue Squadron's Death Star attack: "Destroy all Deflection Towers."
+ *
+ * In a mission the lines are the mission's own. The game's builder runs as it
+ * is, with its layout, its font and its bullets; the two things it asks for
+ * are answered here: whether line n exists (the key lookup, sub_000BE380) and
+ * what it says (the text handed to the line, sub_0006DAA0). */
+extern void sub_002EC030_orig(void);    /* builds the lines (stack: level id; ret 4) */
+extern void sub_000BE380_orig(void);    /* textData.cpp: ecx = key, returns its index, negative when there is none */
+extern void sub_0006DAA0_orig(void);    /* tText: set the text (stack: UTF-16 string; ret 4) */
+#define OBJ_MET     0x9ED7FCu
+#define OBJ_HIDDEN  0x9ED800u
+#define TEXT_BUFFER 0x6F7D78u           /* where the game itself converts a line's text, 0x200 characters */
+
+static int obj_build, obj_line, obj_n;  /* inside the builder; the line whose key was just found (from 1); how many there are */
+static const char *obj_text[15];
+
+void sub_002EC030(void)
+{
+    if (ds_campaign_on() && M.id >= 0 && M.state != S_OFF) {
+        const ds_mission_t *m = &missions[M.id]; int i, current = 0; uint32_t met;
+        obj_n = 0;
+        for (i = 0; i < m->nph; i++) {
+            if (m->ph[i].goal && obj_n < 15) obj_text[obj_n++] = m->ph[i].goal;
+            if (i == M.phase) current = obj_n - 1;      /* the objective the phase under way belongs to */
+        }
+        if (M.state == S_WON) met = (1u << obj_n) - 1;
+        else if (M.state == S_WAIT || current < 0) met = 0;
+        else met = (1u << current) - 1;
+        ds_lines_hide();                /* the radio line and the clock would lie across the menu */
+        MEM32(OBJ_HIDDEN) = 0;
+        MEM32(OBJ_MET) = met;
+        CLOG("pause menu: %d objectives, %d met", obj_n, M.state == S_WON ? obj_n : M.state == S_WAIT ? 0 : current);
+        obj_build = 1; obj_line = 0;
+        sub_002EC030_orig();
+        obj_build = 0; obj_line = 0;
+        return;
+    }
+    sub_002EC030_orig();
+}
+
+void sub_000BE380(void)
+{
+    static const char prefix[] = "PauseMenu/Objectives/", stand_in[] = "PauseMenu/Objectives/l01/1";
+    if (obj_build) {
+        uint32_t key = g_ecx; int i, n = 0, last = -1;
+        for (i = 0; prefix[i] && MEM8(key + i) == (uint8_t)prefix[i]; i++) ;
+        if (!prefix[i]) {
+            for (; i < 120 && MEM8(key + i); i++) if (MEM8(key + i) == '/') last = i;
+            if (last > 0) for (i = last + 1; MEM8(key + i) >= '0' && MEM8(key + i) <= '9'; i++) n = n * 10 + (MEM8(key + i) - '0');
+            obj_line = 0;
+            if (n < 1 || n > obj_n) { g_eax = 0xFFFFFFFFu; g_esp += 4; return; }      /* no such line: the list ends here */
+            /* A line the table does have, for its font and its settings; the text is replaced below. */
+            for (i = 0; stand_in[i]; i++) MEM8(key + i) = (uint8_t)stand_in[i];
+            MEM8(key + i) = 0;
+            sub_000BE380_orig();
+            if ((int32_t)g_eax >= 0) obj_line = n;
+            return;
+        }
+    }
+    sub_000BE380_orig();
+}
+
+void sub_0006DAA0(void)
+{
+    if (obj_build && obj_line >= 1 && obj_line <= obj_n) {
+        const char *s = obj_text[obj_line - 1]; int i;
+        for (i = 0; s[i] && i < 0x1FF; i++) MEM16(TEXT_BUFFER + 2 * i) = (uint8_t)s[i];
+        MEM16(TEXT_BUFFER + 2 * i) = 0;
+        MEM32(g_esp + 4) = TEXT_BUFFER;
+        obj_line = 0;                   /* once: the builder sets other texts after the lines */
+    }
+    sub_0006DAA0_orig();
+}

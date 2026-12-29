@@ -16,6 +16,7 @@
 #define DS_ROWS         6
 extern char ds_line_text[DS_LINES][160];
 void ds_line_colour(int line, unsigned r, unsigned g, unsigned b);
+void ds_lines_hide(void);                                  /* until the next frame of play */
 
 /* Call a game function: ecx, edx, then stack arguments (first one lowest). */
 uint32_t ds_call(void (*fn)(void), uint32_t c, uint32_t d, int n, const uint32_t *a);
