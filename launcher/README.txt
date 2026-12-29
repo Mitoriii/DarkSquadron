@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 35, 29 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 36, 29 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
@@ -48,6 +48,14 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 36
+- Crash on leaving the cockpit view (seen in First Strike after a kill): in
+  cockpit view the prototype runs its targeting computer and keeps a picture
+  for it; on a player's PC the record of that picture's size came back
+  damaged and the game crashed when it freed it. The game now checks that
+  record before freeing and repairs it. What damages it is not known yet: if
+  it happens, log.txt holds a line starting with "[DS] heap".
 
 New in trial 35
 - Radar: the orange cone points at the objective of the mission (the place to

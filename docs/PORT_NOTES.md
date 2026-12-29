@@ -37,7 +37,7 @@ must match the recompiler's sources byte for byte.
 
 ### Wrapping a function of the game
 
-`tools/gen_renames.json` lists 53 functions. `apply_gen_fixes.py` renames each to
+`tools/gen_renames.json` lists 54 functions. `apply_gen_fixes.py` renames each to
 `sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
 the original name, which does its work and calls the original (or not). In a wrapper the
 arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
@@ -264,3 +264,22 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
 - Diagnostics: `DS_RADARLOG=1`, `DS_RADAR_TEST="dx,dz"` (the objective is that far from the player),
   `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
 - Checked under Wine only. Open: with the software renderer the cone leaves faint copies beside it.
+
+## Targeting computer
+
+`ui/uiGameTargetingComputer.cpp`, object `0x9ECBA4`, per player state at `0x9ECC30 + i*0x110`
+(+0 mode, +5 active). The game switches it on when the player enters the cockpit view and off on
+leaving (`sub_0024CEB0` / `sub_0024CF50` through the craft's virtual table, `sub_002E2180`).
+`sub_002E2F50` then allocates one picture for its render targets (`MEM32(MEM32(0x9ECBB0) + 0x580)`,
+0x11BC00 bytes in the contiguous pool, line 0x486) and frees it when no player uses the computer.
+Models: `CockpitTargetComputer`, `CockpitBinoculars`. Nothing of it shows on the screen yet.
+
+- A player's log (trial 35) ended in the free of that picture: the block's header (0x80 bytes in
+  front, gsys/gsysMalloc.cpp: +0x34 size, bit 4 of +0x39 "fill with 0xDD on free") held a size of
+  0xFFFFFFFF with the fill bit set, and the fill ran off the end of memory. Not reproduced: four
+  entries and exits of the cockpit view with kills leave the header intact here. The blocks around
+  it are display lists (`PDLSystem.cpp` line 352) and the bloom's (`meBlooming.cpp`).
+- `sub_0001AAA0` (the game's free) is wrapped: a header whose size cannot be true is logged
+  (`[DS] heap: ...`) and repaired before the free. Checked with `DS_TEST_TGT_DAMAGE=<t>`, which
+  writes the same damage.
+- `DS_TGTLOG=1` logs the computer's state, the header and the neighbouring blocks.

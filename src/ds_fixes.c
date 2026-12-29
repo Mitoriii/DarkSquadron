@@ -1871,3 +1871,30 @@ void sub_002CC8A0(void)
     }
     sub_002CC8A0_orig();
 }
+
+/* The game's free (gsys/gsysMalloc.cpp, sub_0001AAA0, pointer in ecx). A block
+ * has a header of 0x80 bytes in front of it: +0 line, +4 file, +0x28 and
+ * +0x2C its neighbours in the list, +0x34 its size, +0x38 its type, bit 4 of
+ * +0x39 "fill with 0xDD when freed". On a player's PC (trial 35) the picture
+ * of the targeting computer (ui/uiGameTargetingComputer.cpp line 0x486,
+ * allocated on entering the cockpit view, freed on leaving it) came back with
+ * a size of 0xFFFFFFFF and the fill bit set: the fill ran to the end of the
+ * memory and the game crashed. What damaged the header is not known. A
+ * header whose size cannot be true is written to the log and repaired enough
+ * to free the block: no fill, and the size of the picture if it is that one. */
+extern void sub_0001AAA0_orig(void);
+void sub_0001AAA0(void)
+{
+    uint32_t p = g_ecx;
+    if (p >= 0x80000080u && p < 0x84000000u) {
+        uint32_t h = p - 0x80, size = MEM32(h + 0x34), k;
+        if (size > 0x04000000u || h + 0x80 + size > 0x84000000u) {
+            fprintf(stderr, "[DS] heap: the header of block %08X is damaged, repaired before the free:", p);
+            for (k = 0; k < 0x80; k += 4) fprintf(stderr, " %08X", MEM32(h + k));
+            fprintf(stderr, "\n"); fflush(stderr);
+            MEM32(h + 0x34) = MEM32(h) == 0x486 ? 0x0011BC00u : 0;
+            if (MEM32(h + 0x38) > 0xFFFFu) MEM32(h + 0x38) = 6; else MEM8(h + 0x39) &= (uint8_t)~4u;
+        }
+    }
+    sub_0001AAA0_orig();
+}

@@ -57,6 +57,8 @@ after its three arguments.
 | `DS_RADARLOG=1` | `[RADAR]` lines: the objective given to the radar, the player's place, the radar's state; `[RADARDRAW]` lines from the radar's draw. |
 | `DS_RADAR_TEST="dx,dz"` | The radar's objective is that far from the player along the world's axes. |
 | `DS_RADAR_GROUPS=<bits>` | Which radar groups the campaign fills: 1 green, 2 red, 4 blue (7 unless set). |
+| `DS_TGTLOG=1` | `[TGT]` lines: the targeting computer's state, the header of its picture and the blocks around it. |
+| `DS_TEST_TGT_DAMAGE=<t>` | Damages the header of the targeting computer's picture at game time t (tests the guard in the game's free). |
 | `RECOMP_GL_LINES=0`, `RECOMP_LINES=0` | Drop the lines and points again (GL renderer, software renderer). |
 | `DS_WATCHDOG_TEST=<n>` | One such report n seconds after the start, whatever the game is doing. |
 | `DS_TEST_FREEZE=<n>` | Freezes the game for good at its n-th frame, to see the watchdog work. |

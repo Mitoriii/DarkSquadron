@@ -1259,6 +1259,29 @@ static void phase_targets(int *types, int *nt, int *serials, int *ns, float *px,
  * (sub_002C8420: the place at +0xF44 and +0xF10, the switch at +0xF50). The
  * campaign gives it the place of its own objective: the point to reach, or
  * the nearest thing left to destroy. */
+/* The targeting computer (ui/uiGameTargetingComputer.cpp): the game switches
+ * it on when the player enters the cockpit view (0x9ECC35) and allocates its
+ * picture (MEM32(MEM32(0x9ECBB0) + 0x580)), and frees it on leaving.
+ * DS_TGTLOG=1 follows its state and the memory blocks around the picture. */
+static void tgt_test(float now)
+{
+    {   static uint32_t last = 0xFFFFFFFFu; static int lg = -1; uint32_t cur;
+        if (lg < 0) lg = getenv("DS_TGTLOG") != NULL;
+        cur = MEM32(0x9ECC30) | ((uint32_t)MEM8(0x9ECC35) << 8) | ((uint32_t)MEM8(0x9ECBAE) << 16) | (MEM32(0x9ECBB0) && MEM32(MEM32(0x9ECBB0) + 0x580) ? 0x1000000u : 0);
+        if (cur & 0x1000000u) { uint32_t b = MEM32(MEM32(0x9ECBB0) + 0x580), k, h = 0; for (k = 0; k < 0x80; k += 4) h = h * 33u + MEM32(b - 0x80 + k); cur ^= h;
+            if (lg && cur != last) { fprintf(stderr, "[TGT] header:"); for (k = 0; k < 0x80; k += 4) fprintf(stderr, " %08X", MEM32(b - 0x80 + k)); fprintf(stderr, "\n");
+                { uint32_t q = 0x8386C000u; for (q = b - 0x80 - 0x20000; q < b + 0x140000; q += 0x1000) if (MEM32(q + 4) >= 0x512000u && MEM32(q + 4) < 0x664000u && MEM32(q) < 0x4000 && MEM32(q + 0x34) && MEM32(q + 0x34) < 0x1000000u)
+                    fprintf(stderr, "[TGT]   block %08X size %06X end %08X line %u %.40s\n", q, MEM32(q + 0x34), q + 0x80 + MEM32(q + 0x34), MEM32(q), (const char *)(uintptr_t)XBOX_PTR(MEM32(q + 4)) + 50); } } }
+        if (lg && cur != last) { uint32_t b = MEM32(0x9ECBB0) ? MEM32(MEM32(0x9ECBB0) + 0x580) : 0; last = cur;
+            fprintf(stderr, "[TGT] t %.1f mode %u active %u binoculars %u buffer %08X size %08X\n", now, MEM32(0x9ECC30), MEM8(0x9ECC35), MEM8(0x9ECBAE), b, b ? MEM32(b - 0x4C) : 0); fflush(stderr); }
+    }
+    {   /* DS_TEST_TGT_DAMAGE=<t>: damages the header of the computer's picture the way a player's crash showed it (DSDBG) */
+        static float td = -2; uint32_t b = MEM32(0x9ECBB0) ? MEM32(MEM32(0x9ECBB0) + 0x580) : 0;
+        if (td == -2) { const char *d = getenv("DS_TEST_TGT_DAMAGE"); td = d ? (float)atof(d) : -1; }
+        if (td >= 0 && now >= td && b) { MEM32(b - 0x4C) = 0xFFFFFFFFu; MEM32(b - 0x48) = 0xFFFFFFFFu; td = -1; fprintf(stderr, "[TGT] header damaged for the test\n"); }
+    }
+}
+
 static void radar_tick(float now)
 {
     static float t_next; static ds_ent_t e[3000]; static int groups = -1;
@@ -1408,6 +1431,7 @@ static void frame(void)
     p = &m->ph[M.phase];
     stage_tick(m, now);
     radar_tick(now);
+    tgt_test(now);
     if (m->player_hp > 0 && now >= M.t_hp) {    /* the craft's own hit points replaced, once per craft */
         static ds_ent_t e[3000]; uint32_t pl = 0;
         M.t_hp = now + 0.5f;
