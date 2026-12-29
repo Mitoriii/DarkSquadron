@@ -187,7 +187,7 @@ start while another test is running.
 
 A frozen game leaves nothing to work from, and no debugger shows the call chain of a
 recompiled program under Wine (gdb stops at the first frame). So the game reports its own
-freezes. `src/main.c` starts a thread that watches the frame counter; after 30 seconds
+freezes. `src/main.c` starts a thread that watches the frame counter; after 8 seconds
 without a frame (`DS_WATCHDOG_SECS`) it stops each thread in turn, reads its call chain
 and writes it to the log as `exe+0x...` offsets, with the state of what froze the game
 before: who holds the mask lock, how many visibility tests are listed, how many callback

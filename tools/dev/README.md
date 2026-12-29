@@ -53,7 +53,7 @@ after its three arguments.
 | `DS_HITLOG_PLAYER=1` | `[HITPLAYER]` lines: who hit the player, with what, for how much. |
 | `DS_HPLOG=1` | The address of the player's hit points (for `hpwatch.sh`). |
 | `DS_STATLOG=1` | The game's own statistics (shots, hits, kills, lives, time). |
-| `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (30 unless set, 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (8 unless set, 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
 | `DS_WATCHDOG_TEST=<n>` | One such report n seconds after the start, whatever the game is doing. |
 | `DS_TEST_FREEZE=<n>` | Freezes the game for good at its n-th frame, to see the watchdog work. |
 | `DS_CRAFT=<id>` | Flies another craft (10 TIE, 11 Interceptor, 12 Bomber, 14 Advanced, 16 shuttle, 17 gun port, 26 AT-ST; 0 X-wing, 6 Falcon...). |
@@ -67,11 +67,11 @@ console. Without drawing, the city and the space battle run at about real time.
 
 ## Reading a freeze report
 
-When no frame has come for 30 seconds the game writes into its log where each
+When no frame has come for 8 seconds the game writes into its log where each
 of its threads is, innermost function first:
 
 ```
-[WATCHDOG] the game has drawn no frame for 30 s (last frame 5231). Level 8. Mask lock: thread 604, depth 1. ...
+[WATCHDOG] the game has drawn no frame for 8 s (last frame 5231). Level 8. Mask lock: thread 604, depth 1. ...
 [WATCHDOG]  thread 36: exe+0x1BBA555 exe+0x1BBB24D ... kernel32.dll+0x293D1 ntdll.dll+0x5598B
 ```
 

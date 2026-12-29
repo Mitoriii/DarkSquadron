@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 31, 29 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 32, 29 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
@@ -49,6 +49,11 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 32
+- The freeze report is written to log.txt after 8 seconds without a picture
+  (30 before): if the game freezes, wait 10 seconds, close the window and
+  send log.txt.
+
 New in trial 31
 - The pause menu (START) lists the objectives of the mission, with a tick on
   those that are met. The prototype showed three lines of Rogue Squadron's
@@ -80,7 +85,7 @@ Also new in trial 30
   the list of lens flare tests at the same time.
 - The city seen from the air had a black band along the horizon since trial
   22 (the sand added for the AT-ST level showed through): corrected.
-- If the game does freeze, wait 30 seconds before you close the window. The
+- If the game does freeze, wait 10 seconds before you close the window. The
   game notices that no picture has come and writes where it stopped into
   log.txt (the lines that start with [WATCHDOG]). Send that file.
 
@@ -123,7 +128,7 @@ Known problems
   by a person: the time limits and the number of hits each target takes may
   need tuning. Say which mission feels too hard or too easy.
 - A freeze may still happen: one cause was found and corrected in trial 30,
-  there may be others. Wait 30 seconds, close the window, launch again (the
+  there may be others. Wait 10 seconds, close the window, launch again (the
   mission starts over) and send log.txt.
 - If nothing shows after a minute, close the window and launch again: loading
   can hang now and then. log.txt says where in that case too.
