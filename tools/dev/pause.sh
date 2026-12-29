@@ -16,6 +16,8 @@
 # the first objective of mission 1 met before the pause.
 # A key is held for 150 ms; a slow machine can miss that between two frames
 # (the menu then does not open): set DS_KEY_MS in the environment to hold it longer.
+# DS_NO_START=1 in the environment leaves START out: the keys go to the game itself
+# (0x11, Ctrl = right stick click, is the cockpit view).
 # key.exe is built from key.c:  x86_64-w64-mingw32-gcc -o key.exe key.c
 . "$(dirname "$0")/rig.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -34,7 +36,7 @@ ds_env $DS_SETTINGS $MODE "${SET[@]}" timeout -s KILL 400 "$WINE" DarkSquadron.e
 W=$!
 sleep $WAITS
 DISPLAY=:$DS_DISPLAY import -window root "$DS_OUT/${T}_0.png"
-ds_env "$WINE" "$HERE/key.exe" 0x0D $KMS 2>&1 | tail -1
+[ -n "$DS_NO_START" ] || ds_env "$WINE" "$HERE/key.exe" 0x0D $KMS 2>&1 | tail -1
 sleep 3
 DISPLAY=:$DS_DISPLAY import -window root "$DS_OUT/${T}_pause.png"
 n=0

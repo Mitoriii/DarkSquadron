@@ -674,10 +674,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..9afc3c5
+index 0000000..019ba8d
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2418 @@
+@@ -0,0 +1,2445 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -733,6 +733,7 @@ index 0000000..9afc3c5
 +#define NVGL_UNSIGNED_SHORT_1_5_5_5_REV 0x8366
 +#define NVGL_UNSIGNED_INT_8_8_8_8_REV  0x8367
 +#define NVGL_DEPTH_CLAMP               0x864F
++static int s_nvgl_z01;                  /* glClipControl(ZERO_TO_ONE) is in force */
 +#define NVGL_RGBA8                     0x8058
 +#define NVGL_TEXTURE_BORDER_COLOR      0x1004
 +
@@ -1209,6 +1210,17 @@ index 0000000..9afc3c5
 +    cg_Disable(GL_CULL_FACE);
 +    cg_Disable(GL_DITHER);
 +    cg_Enable(NVGL_DEPTH_CLAMP);
++    {
++        /* Depth from 0 to 1 in clip space where the driver has glClipControl
++         * (OpenGL 4.5): the usual -1 to 1 costs the float depth buffer its
++         * precision close to the eye, and a cockpit drawn in two passes came
++         * out striped. It was not the cause: off unless RECOMP_GL_Z01=1. */
++        typedef void (WINAPI *clip_control_fn)(unsigned, unsigned);
++        clip_control_fn cc = (clip_control_fn)wglGetProcAddress("glClipControl");
++        const char *e = getenv("RECOMP_GL_Z01");
++        if (cc && e && e[0] == '1') { cc(0x8CA1 /* LOWER_LEFT */, 0x935F /* ZERO_TO_ONE */); s_nvgl_z01 = 1; }
++        fprintf(stderr, "  [GL] clip-space depth %s\n", s_nvgl_z01 ? "0 to 1" : "-1 to 1");
++    }
 +    {
 +        const char *e = getenv("RECOMP_GL_EQTEX");      /* 0: use the fixed test */
 +        s_gl.eq_tex = !(e && e[0] == '0');
@@ -1778,6 +1790,18 @@ index 0000000..9afc3c5
 +
 +/* ---- shaders ------------------------------------------------------------- */
 +
++/* The game draws its solid models twice: once into a lighting buffer, then
++ * into the picture with that buffer as a texture, depth test "less or equal"
++ * against the depth the first pass wrote. The two passes use different vertex
++ * programs and their depths differ in the last bits; close to the eye (the
++ * cockpit) the second pass lost rows of pixels. It is drawn a hair nearer.
++ * RECOMP_GL_PASS2_BIAS=<units>, 0 turns it off. */
++static float nvgl_second_pass_bias(void)
++{
++    static float v = -1.0f;
++    if (v < 0.0f) { const char *e = getenv("RECOMP_GL_PASS2_BIAS"); v = e ? (float)atof(e) : 4.0f; }
++    return v;
++}
 +static const char *const s_nvgl_vs =
 +    "#version 120\n"
 +    "attribute vec4 aPos, aD0, aD1, aT0, aT1, aT2, aT3;\n"
@@ -1789,7 +1813,7 @@ index 0000000..9afc3c5
 +    "void main() {\n"
 +    "  float w = aPos.w;\n"
 +    "  gl_Position = vec4((aPos.x * uVp.x - 1.0) * w, (aPos.y * uVp.y - 1.0) * w,\n"
-+    "                     (aPos.z * uVp.z - 1.0) * w, w);\n"
++    "                     (aPos.z * uVp.z - uVp.w) * w, w);\n"
 +    "  vD0 = aD0; vD1 = aD1; vFog = aFog;\n"
 +    "  vT0 = aT0; vT1 = aT1; vT2 = aT2; vT3 = aT3;\n"
 +    "}\n";
@@ -2333,7 +2357,7 @@ index 0000000..9afc3c5
 +    cg_UseProgram(p->prog);
 +    zmax = ((s_gpu.format >> 4) & 0xF) == 1 ? 65535.0f : 16777215.0f;
 +    vp[0] = 2.0f / (float)s->w; vp[1] = 2.0f / (float)s->h;
-+    vp[2] = 2.0f / zmax; vp[3] = 0.0f;
++    if (s_nvgl_z01) { vp[2] = 1.0f / zmax; vp[3] = 0.0f; } else { vp[2] = 2.0f / zmax; vp[3] = 1.0f; }
 +    cg_Uniform(p, NVGL_U_VP, p->u_vp, 4, 1, vp);
 +    if (k.use_rc) {
 +        for (i = 0; i < 8; i++) nv2a_rc_unpack(s_gpu.rc.factor0[i], f[i]);
@@ -2392,7 +2416,10 @@ index 0000000..9afc3c5
 +        { static int said; if (!said) { said = 1; fprintf(stderr, "  [GL] polygon offset in use: %g %g\n", reg_f(0x0384), reg_f(0x0388)); } }
 +        cg_Enable(GL_POLYGON_OFFSET_FILL);
 +        cg_PolygonOffset(reg_f(0x0384), reg_f(0x0388));
-+    } else {
++    } else if (nvgl_second_pass_bias() != 0.0f && s_gpu.depth_test && s_gpu.depth_func == 0x203 && s_gpu.rc.stage_program == 0x01081u) {
++        cg_Enable(GL_POLYGON_OFFSET_FILL);
++        cg_PolygonOffset(-1.0f, -nvgl_second_pass_bias());
++} else {
 +        cg_Disable(GL_POLYGON_OFFSET_FILL);
 +    }
 +    if (s_gpu.blend_enable && !(s_gpu.blend_sfactor == 1 && s_gpu.blend_dfactor == 0)) {
@@ -2563,7 +2590,7 @@ index 0000000..9afc3c5
 +    "  if (w == 0.0 || w > 1.0e37) w = 1.0;\n"
 +    "  p.xy *= uXf.xy;\n"
 +    "  gl_Position = vec4((p.x * uVp.x - 1.0) * w, (p.y * uVp.y - 1.0) * w,\n"
-+    "                     (p.z * uVp.z - 1.0) * w, w);\n"
++    "                     (p.z * uVp.z - uVp.w) * w, w);\n"
 +    "  gl_ClipVertex = vec4(0.0, 0.0, (p.z - uXf.z) * w, 1.0);\n"
 +    "  vD0 = clamp(O3, 0.0, 1.0); vD1 = clamp(O4, 0.0, 1.0);\n"
 +    "  vT0 = O9; vT1 = O10; vT2 = O11; vT3 = O12;\n"
