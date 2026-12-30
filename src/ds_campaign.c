@@ -1162,7 +1162,10 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
         if (h < 70 || (h < 160 && F[1] < -0.25f)) ly = -32767;                 /* the ground */
     }
     if (lx > 32767) lx = 32767; if (lx < -32767) lx = -32767; if (ly > 32767) ly = 32767; if (ly < -32767) ly = -32767;
-    xbox_PadOverride(1, 0, an, lx, ly, 0, 0);
+    {   /* DS_TEST_BOT_VIEW=<t>: a click of the right stick at game time t (the cockpit view) */
+        static float view = -1; if (view < 0) { const char *v = getenv("DS_TEST_BOT_VIEW"); view = v ? (float)atof(v) : 0; }
+        xbox_PadOverride(1, view > 0 && now >= view && now < view + 0.3f ? 0x80 : 0, an, lx, ly, 0, 0);
+    }
     if (now >= t_log) {
         uint32_t st = STATS();
         t_log = now + 2;
@@ -1275,11 +1278,39 @@ static void tgt_test(float now)
         if (lg && cur != last) { uint32_t b = MEM32(0x9ECBB0) ? MEM32(MEM32(0x9ECBB0) + 0x580) : 0; last = cur;
             fprintf(stderr, "[TGT] t %.1f mode %u active %u binoculars %u buffer %08X size %08X\n", now, MEM32(0x9ECC30), MEM8(0x9ECC35), MEM8(0x9ECBAE), b, b ? MEM32(b - 0x4C) : 0); fflush(stderr); }
     }
+    {   /* DS_TGT_MODE=<n>: while the computer is active, its mode (0x9ECC30) is n (DSDBG) */
+        static int md = -2; static unsigned k;
+        if (md == -2) { const char *d = getenv("DS_TGT_MODE"); md = d ? atoi(d) : -1; }
+        if (md >= 0 && MEM8(0x9ECC35)) MEM32(0x9ECC30) = (uint32_t)md;
+        if (getenv("DS_TGTLOG") && k % 200 == 0) { static ds_ent_t e[3000]; uint32_t pl = 0; int n = ds_objects(e, 3000, &pl), i, c[9] = {0}, fl = 0;
+            for (i = 0; i < n; i++) if (MEM8(e[i].obj + 0x135) & 2) fprintf(stderr, "%s%u:%u", i ? " " : "", e[i].type, MEM8(e[i].obj + 0x138));
+            fprintf(stderr, " = the marked objects (type:value)\n");
+            for (i = 0; i < n; i++) if (MEM8(e[i].obj + 0x135) & 2) { fl++; c[MEM8(e[i].obj + 0x138) & 7]++; }
+            fprintf(stderr, "[TGT] objects %d, with a targeting value %d: values 0..7 = %d %d %d %d %d %d %d %d, stencil value now %u\n", n, fl, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], MEM32(0x6F76F4) ? MEM8(MEM32(0x6F76F4) + 1) : 99); }
+        if (getenv("DS_TGTLOG") && k++ % 40 == 0) { int i; fprintf(stderr, "[TGT] bytes 2C:"); for (i = 0x2C; i < 0x44; i++) fprintf(stderr, " %02X", MEM8(0x9ECC00 + i)); fprintf(stderr, " | BAC %02X %02X %02X gate %02X\n", MEM8(0x9ECBAC), MEM8(0x9ECBAD), MEM8(0x9ECBAE), MEM32(0x6F76F4) ? MEM8(MEM32(0x6F76F4)) : 0xEE); }
+    }
     {   /* DS_TEST_TGT_DAMAGE=<t>: damages the header of the computer's picture the way a player's crash showed it (DSDBG) */
         static float td = -2; uint32_t b = MEM32(0x9ECBB0) ? MEM32(MEM32(0x9ECBB0) + 0x580) : 0;
         if (td == -2) { const char *d = getenv("DS_TEST_TGT_DAMAGE"); td = d ? (float)atof(d) : -1; }
         if (td >= 0 && now >= td && b) { MEM32(b - 0x4C) = 0xFFFFFFFFu; MEM32(b - 0x48) = 0xFFFFFFFFu; td = -1; fprintf(stderr, "[TGT] header damaged for the test\n"); }
     }
+}
+
+/* The targeting computer's mark of an object: value v (a stencil bit) in
+ * +0x138, "has one" in bit 2 of +0x135. sub_000C7C00(this, v) is the game's
+ * setter. The computer paints bit 1 red, 2 green, 4 blue. The prototype
+ * marks some craft and buildings, nearly all with 2, and leaves others out:
+ * the campaign marks by side, with the radar's colours. DS_TGT_MARKS=0: as
+ * the prototype has them. */
+extern void sub_000C7C00(void);
+static int tgt_mark(uint32_t o, uint32_t v)
+{
+    static int on = -1; uint32_t a[1], model = MEM32(o + 0xC4);
+    if (on < 0) { const char *e = getenv("DS_TGT_MARKS"); on = e ? atoi(e) != 0 : 1; }
+    if (!on || !model || model > 0xFFFFu) return 0;      /* a model's number, not an address */
+    if ((MEM8(o + 0x135) & 2) ? MEM8(o + 0x138) == v : v == 0) return 0;
+    a[0] = v; ds_call(sub_000C7C00, o, 0, 1, a);
+    return 1;
 }
 
 static void radar_tick(float now)
@@ -1337,6 +1368,7 @@ static void radar_tick(float now)
         for (j = 0; j < ns && !hit; j++) hit = (int)e[i].serial == serials[j];
         t = MEM32(o + 0xD0);
         if (hit && (groups & 4)) g = 0x2D; else if (t == team) g = (groups & 1) ? 0x2B : 0; else if (t == 1 || t == 2 || hit) g = (groups & 2) ? 0x2C : 0;
+        tgt_mark(o, hit ? 4 : t == team ? 2 : (t == 1 || t == 2) ? 1 : 0);
         if (!g || (MEM32(o + 0x54) & 0x3800u)) continue;
         a[0] = g;
         ds_call(sub_000B16C0, o, 0, 1, a);

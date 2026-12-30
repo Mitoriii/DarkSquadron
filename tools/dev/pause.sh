@@ -47,7 +47,7 @@ for k in "${KEYS[@]}"; do
     DISPLAY=:$DS_DISPLAY import -window root "$DS_OUT/${T}_k$n.png"
 done
 if [ $n -gt 0 ]; then
-    sleep 20
+    sleep ${DS_TAIL:-20}
     DISPLAY=:$DS_DISPLAY import -window root "$DS_OUT/${T}_end.png"
 fi
 ds_stop

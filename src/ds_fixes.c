@@ -1875,26 +1875,58 @@ void sub_002CC8A0(void)
 /* The game's free (gsys/gsysMalloc.cpp, sub_0001AAA0, pointer in ecx). A block
  * has a header of 0x80 bytes in front of it: +0 line, +4 file, +0x28 and
  * +0x2C its neighbours in the list, +0x34 its size, +0x38 its type, bit 4 of
- * +0x39 "fill with 0xDD when freed". On a player's PC (trial 35) the picture
- * of the targeting computer (ui/uiGameTargetingComputer.cpp line 0x486,
- * allocated on entering the cockpit view, freed on leaving it) came back with
- * a size of 0xFFFFFFFF and the fill bit set: the fill ran to the end of the
- * memory and the game crashed. What damaged the header is not known. A
- * header whose size cannot be true is written to the log and repaired enough
- * to free the block: no fill, and the size of the picture if it is that one. */
+ * +0x39 "fill with 0xDD when freed".
+ * The renderer is told of every freed block that may have been a render
+ * target, so that it does not write the old picture back over whatever takes
+ * its place. It did in trials up to 36: the picture of the targeting computer
+ * (allocated on entering the cockpit view, freed on leaving it) went over the
+ * header of the next one, and the game crashed when it freed that.
+ * A header whose size cannot be true is still caught here: it is written to
+ * the log and the block is left alone (its links are not to be trusted). */
+extern void xbox_GpuForgetRange(uint32_t va, uint32_t size);
 extern void sub_0001AAA0_orig(void);
 void sub_0001AAA0(void)
 {
     uint32_t p = g_ecx;
     if (p >= 0x80000080u && p < 0x84000000u) {
         uint32_t h = p - 0x80, size = MEM32(h + 0x34), k;
-        if (size > 0x04000000u || h + 0x80 + size > 0x84000000u) {
-            fprintf(stderr, "[DS] heap: the header of block %08X is damaged, repaired before the free:", p);
+        if (size > 0x04000000u || p + size > 0x84000000u) {
+            fprintf(stderr, "[DS] heap: the header of block %08X is damaged, not freed:", p);
             for (k = 0; k < 0x80; k += 4) fprintf(stderr, " %08X", MEM32(h + k));
             fprintf(stderr, "\n"); fflush(stderr);
-            MEM32(h + 0x34) = MEM32(h) == 0x486 ? 0x0011BC00u : 0;
-            if (MEM32(h + 0x38) > 0xFFFFu) MEM32(h + 0x38) = 6; else MEM8(h + 0x39) &= (uint8_t)~4u;
+            g_esp += 4;                          /* ret */
+            return;
         }
+        if (size >= 0x2000u) xbox_GpuForgetRange(p, size);
     }
     sub_0001AAA0_orig();
+}
+
+/* gx_Rastport's "stencilGrab" (cgx/gx_Rastport.cpp, sub_0004D180, this in
+ * ecx = the rastport, one argument = the texture to fill): draws, into a
+ * temporary surface, one coloured rectangle for each of three stencil bits
+ * where the bit is set, then copies that surface into the texture. The
+ * targeting computer calls it once a frame in cockpit view. */
+extern void sub_0004D180_orig(void);
+void sub_0004D180(void)
+{
+    static int log = -1, first = 1; static unsigned n;
+    if (first) {
+        /* The three colours (ABGR) have half alpha, and the screen draws the
+         * picture at half alpha again: a quarter, nearly invisible on a PC
+         * screen. Full alpha here, and a lighter blue. DS_TGT_BRIGHT=0: the
+         * prototype's values. */
+        const char *e = getenv("DS_TGT_BRIGHT"); first = 0;
+        if (!e || atoi(e)) { MEM32(0x5221E0) = 0xFF2828FFu; MEM32(0x5221E4) = 0xFF28FF28u; MEM32(0x5221E8) = 0xFFFFB040u; }
+    }
+    if (log < 0) log = getenv("DS_TGTLOG") ? 1 : 0;
+    if (log && (n++ % 120) < 2) {
+        uint32_t rp = g_ecx, tex = MEM32(g_esp + 4), k;
+        fprintf(stderr, "[GRAB] call %u rastport %08X:", n, rp);
+        for (k = 0; k < 0x58; k += 4) fprintf(stderr, " %08X", MEM32(rp + k));
+        fprintf(stderr, " | +218 %08X | texture %08X:", MEM32(rp + 0x218), tex);
+        for (k = 0; k < 0x40; k += 4) fprintf(stderr, " %08X", MEM32(tex + k));
+        fprintf(stderr, "\n"); fflush(stderr);
+    }
+    sub_0004D180_orig();
 }

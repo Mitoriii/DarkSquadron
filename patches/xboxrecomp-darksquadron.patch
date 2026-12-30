@@ -674,10 +674,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..c560d92
+index 0000000..03c44b8
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2547 @@
+@@ -0,0 +1,2672 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -715,6 +715,12 @@ index 0000000..c560d92
 +#define GL_FRAMEBUFFER_COMPLETE        0x8CD5
 +#endif
 +#define NVGL_DEPTH_COMPONENT32F        0x8CAC
++#define NVGL_DEPTH32F_STENCIL8         0x8CAD
++#define NVGL_DEPTH_STENCIL             0x84F9
++#define NVGL_FLOAT_32_UINT_24_8_REV    0x8DAD
++#define NVGL_DEPTH_STENCIL_ATTACHMENT  0x821A
++#define NVGL_STENCIL_TEST              0x0B90
++#define NVGL_STENCIL_BUFFER_BIT        0x00000400
 +#define NVGL_ARRAY_BUFFER              0x8892
 +#define NVGL_ELEMENT_ARRAY_BUFFER      0x8893
 +#define NVGL_STREAM_DRAW               0x88E0
@@ -799,6 +805,7 @@ index 0000000..c560d92
 +    int      dirty;                     /* the GPU copy is newer than memory   */
 +    uint32_t samp_u, samp_v, samp_filter, samp_border;   /* as last set when bound as a texture */
 +    int      samp_set;
++    uint32_t drawn;                     /* the frame it was last bound to draw or clear */
 +} NvglSurf;
 +
 +typedef struct { uint32_t offset, w, h; GLuint tex; } NvglDepth;
@@ -964,6 +971,31 @@ index 0000000..c560d92
 +{
 +    if (!s_cg.off) { if (s_cg.depth_mask == (int)m) CG_HIT(); s_cg.depth_mask = (int)m; }
 +    CG_SENT(); glDepthMask(m);
++}
++/* Stencil. The depth textures carry eight bits of it (RECOMP_GL_STENCIL=0:
++ * none, as before trial 37). The game uses it for its targeting computer:
++ * craft are drawn with a bit for their side, then gx_Rastport's stencilGrab
++ * draws one coloured rectangle per bit where that bit is set. */
++static int nvgl_stencil_on(void)
++{
++    static int on = -1;
++    if (on < 0) { const char *e = getenv("RECOMP_GL_STENCIL"); on = e ? atoi(e) != 0 : 1; }
++    return on;
++}
++static void cg_Stencil(int enable, uint32_t func, uint32_t ref, uint32_t fmask, uint32_t fail, uint32_t zfail, uint32_t zpass, uint32_t wmask)
++{
++    static int have; static uint32_t last[8];
++    uint32_t now[8];
++    now[0] = (uint32_t)enable; now[1] = func; now[2] = ref & 0xFF; now[3] = fmask & 0xFF; now[4] = fail; now[5] = zfail; now[6] = zpass; now[7] = wmask & 0xFF;
++    if (!enable) { now[1] = now[2] = now[3] = now[4] = now[5] = now[6] = now[7] = 0; }
++    if (have && !s_cg.off && !memcmp(now, last, sizeof now)) CG_HIT();
++    have = 1; memcpy(last, now, sizeof now);
++    CG_SENT();
++    if (!enable) { glDisable(NVGL_STENCIL_TEST); return; }
++    glEnable(NVGL_STENCIL_TEST);
++    glStencilFunc(func >= 0x200 && func <= 0x207 ? func : GL_ALWAYS, (GLint)now[2], now[3]);
++    glStencilOp(fail ? fail : GL_KEEP, zfail ? zfail : GL_KEEP, zpass ? zpass : GL_KEEP);
++    glStencilMask(now[7]);
 +}
 +static void cg_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
 +{
@@ -1271,6 +1303,58 @@ index 0000000..c560d92
 +    }
 +}
 +
++/* Memory the title has freed (xbox_GpuForgetRange, called from the title's
++ * free). A surface that lay in it must not be written back: the memory may
++ * hold something else by now. Dark Squadron allocates the picture of its
++ * targeting computer on entering the cockpit view and frees it on leaving;
++ * the old picture, written back when a new surface or texture overlapped it,
++ * went over the heap's headers. `frame` is the renderer's frame at the free.
++ * A surface drawn before that frame is dead. A screen-sized one is also taken
++ * as dead when last drawn up to two frames later: draws already queued at the
++ * free still arrive then. */
++#define NVGL_FREED 256
++static struct { volatile uint32_t va, size, frame; } s_freed[NVGL_FREED];
++static volatile LONG s_freed_n;
++void xbox_GpuForgetRange(uint32_t va, uint32_t size)
++{
++    uint32_t k;
++    if (!size || size > 0x04000000u) return;
++    k = (uint32_t)(InterlockedIncrement(&s_freed_n) - 1) % NVGL_FREED;
++    s_freed[k].size = 0;
++    s_freed[k].va = va; s_freed[k].frame = s_gl.frame;
++    MemoryBarrier();
++    s_freed[k].size = size;
++}
++static int nvgl_freed(const NvglSurf *s)
++{
++    uint32_t k, n = s->h * s->pitch;
++    for (k = 0; k < NVGL_FREED; k++) {
++        uint32_t size = s_freed[k].size, va = s_freed[k].va, f = s_freed[k].frame;
++        if (size && s->base >= va && s->base + n <= va + size
++            && (size >= 0x40000u ? s->drawn <= f + 2 : s->drawn < f))
++            return 1;
++    }
++    return 0;
++}
++/* Once a frame: the surfaces in freed memory leave for good, and the ranges
++ * that every surface has been compared with after the grace time do too. */
++static void nvgl_forget_freed(void)
++{
++    static uint32_t seen; uint32_t k; int i, any = 0;
++    if (seen == (uint32_t)s_freed_n) {
++        for (k = 0; k < NVGL_FREED && !any; k++) any = s_freed[k].size != 0;
++        if (!any) return;
++    }
++    seen = (uint32_t)s_freed_n;
++    for (i = 0; i < s_gl.nsurf; i++) {
++        NvglSurf *s = &s_gl.surf[i];
++        if (s->stale || !s->tex || !nvgl_freed(s)) continue;
++        s->stale = 1; s->dirty = 0; s_gl.surf_gen++;
++    }
++    for (k = 0; k < NVGL_FREED; k++)
++        if (s_freed[k].size && s_gl.frame > s_freed[k].frame + 3) s_freed[k].size = 0;
++}
++
 +/* GPU -> guest memory. */
 +static void nvgl_readback_do(NvglSurf *s)
 +{
@@ -1280,6 +1364,8 @@ index 0000000..c560d92
 +    if (!s->dirty || !s->fbo)
 +        return;
 +    s->dirty = 0;
++    if (nvgl_freed(s))
++        return;
 +    if (surface_write_refused(s->base, s->h * s->pitch, "readback"))
 +        return;
 +    cg_BindFramebuffer(GL_FRAMEBUFFER, s->fbo);
@@ -1398,8 +1484,12 @@ index 0000000..c560d92
 +    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 +    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, NVGL_CLAMP_TO_EDGE);
 +    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, NVGL_CLAMP_TO_EDGE);
-+    glTexImage2D(GL_TEXTURE_2D, 0, NVGL_DEPTH_COMPONENT32F, (GLsizei)w, (GLsizei)h, 0,
-+                 GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
++    if (nvgl_stencil_on())
++        glTexImage2D(GL_TEXTURE_2D, 0, NVGL_DEPTH32F_STENCIL8, (GLsizei)w, (GLsizei)h, 0,
++                     NVGL_DEPTH_STENCIL, NVGL_FLOAT_32_UINT_24_8_REV, NULL);
++    else
++        glTexImage2D(GL_TEXTURE_2D, 0, NVGL_DEPTH_COMPONENT32F, (GLsizei)w, (GLsizei)h, 0,
++                     GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
 +    return d;
 +}
 +
@@ -1521,11 +1611,12 @@ index 0000000..c560d92
 +        const NvglDepth *d = s_gpu.zeta_offset
 +            ? nvgl_depth_tex(s_gpu.zeta_offset, s->w, s->h) : NULL;
 +        s->depth_tex = d ? d->tex : 0;
-+        nvglFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
++        nvglFramebufferTexture2D(GL_FRAMEBUFFER, nvgl_stencil_on() ? NVGL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
 +                                 s->depth_tex, 0);
 +        s->depth_offset = s_gpu.zeta_offset;
 +    }
 +    cg_Viewport(0, 0, (GLsizei)s->w, (GLsizei)s->h);
++    s->drawn = s_gl.frame;
 +    return s;
 +}
 +
@@ -2457,6 +2548,9 @@ index 0000000..c560d92
 +    } else {
 +        cg_Disable(GL_DEPTH_TEST);
 +    }
++    if (nvgl_stencil_on())
++        cg_Stencil(s_gpu.zeta_offset && (s_reg[0x032C / 4] & 1), s_reg[0x0364 / 4], s_reg[0x0368 / 4], s_reg[0x036C / 4],
++                   s_reg[0x0370 / 4], s_reg[0x0374 / 4], s_reg[0x0378 / 4], s_reg[0x0360 / 4]);
 +    if ((s_reg[0x0338 / 4] & 1) && !getenv("RECOMP_GL_NOPO")) {
 +        { static int said; if (!said) { said = 1; fprintf(stderr, "  [GL] polygon offset in use: %g %g\n", reg_f(0x0384), reg_f(0x0388)); } }
 +        cg_Enable(GL_POLYGON_OFFSET_FILL);
@@ -2567,6 +2661,14 @@ index 0000000..c560d92
 +        if (!(param & 0xF0))
 +            cg_Scissor(0, 0, (GLsizei)s->w, (GLsizei)s->h);
 +    }
++    if ((param & 2) && s_gpu.zeta_offset && nvgl_stencil_on()) {
++        cg_Stencil(0, 0, 0, 0, 0, 0, 0, 0);
++        glStencilMask(0xFF);
++        glClearStencil((GLint)(s_gpu.zstencil_clear & 0xFF));
++        bits |= NVGL_STENCIL_BUFFER_BIT;
++        if (!(param & 0xF0))
++            cg_Scissor(0, 0, (GLsizei)s->w, (GLsizei)s->h);
++    }
 +    if (bits)
 +        glClear(bits);
 +    return 1;
@@ -2576,6 +2678,7 @@ index 0000000..c560d92
 +{
 +    static const char *stats = (const char *)-1;
 +    s_gl.frame++;
++    nvgl_forget_freed();
 +    if (stats == (const char *)-1)
 +        stats = getenv("RECOMP_GL_STATS");
 +    if (stats && s_gl.frame % 30 == 0) {
@@ -2901,6 +3004,25 @@ index 0000000..c560d92
 +            fflush(stderr);
 +        }
 +    }
++    {   /* RECOMP_GL_SURFDUMP=<guest width>x<height>: the linear 32-bit texture of that
++         * size that a batch draws with, as sampled, every 40th time (raw BGRA) */
++        static int dw = -1, dh; static unsigned cnt;
++        if (dw < 0) { const char *e = getenv("RECOMP_GL_SURFDUMP"); if (!e || sscanf(e, "%dx%d", &dw, &dh) != 2) dw = 0; }
++        if (dw && s_gpu.texs[0].valid && (int)s_gpu.texs[0].width == dw && (int)s_gpu.texs[0].height == dh && s_gpu.texs[0].color == 0x12 && cnt++ % 40 == 0) {
++            GLint gw = 0, gh = 0; char path[64]; FILE *f; uint8_t *buf;
++            cg_ActiveTexture(NVGL_TEXTURE0);
++            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &gw);
++            glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &gh);
++            buf = gw > 0 && gh > 0 ? (uint8_t *)calloc((size_t)gw * gh, 4) : NULL;
++            if (buf) {
++                glGetTexImage(GL_TEXTURE_2D, 0, NVGL_BGRA, GL_UNSIGNED_BYTE, buf);
++                snprintf(path, sizeof path, "surf_%03u_%dx%d.bgra", cnt / 40, (int)gw, (int)gh);
++                f = fopen(path, "wb"); if (f) { fwrite(buf, 4, (size_t)gw * gh, f); fclose(f); }
++                fprintf(stderr, "  [SURF] frame %u tex %08X -> %s\n", s_gl.frame, s_gpu.texs[0].offset, path);
++                free(buf);
++            }
++        }
++    }
 +    {   /* RECOMP_GL_BATCHLOG=<frame>: what each batch of that frame draws with */
 +        static int want = -2;
 +        if (want == -2) { const char *e = getenv("RECOMP_GL_BATCHLOG"); want = e ? atoi(e) : -1; }
@@ -2910,6 +3032,8 @@ index 0000000..c560d92
 +                    s_gpu.rc.stage_program, s_gpu.rc.control, s_gpu.rc.final0, s_gpu.rc.final1);
 +            fprintf(stderr, " prim %u F0 %08X F1 %08X diffuse %d", s_gpu.prim, s_gpu.rc.factor0[0], s_gpu.rc.factor1[0], (int)s_gpu.attr[3].size);
 +            fprintf(stderr, " z test %d write %d func %X", (int)s_gpu.depth_test, (int)s_gpu.depth_mask, (unsigned)s_gpu.depth_func);
++            fprintf(stderr, " stencil %u f %X ref %X m %X ops %X %X %X wm %X cmask %08X zeta %08X", s_reg[0x032C / 4] & 1, s_reg[0x0364 / 4], s_reg[0x0368 / 4], s_reg[0x036C / 4],
++                    s_reg[0x0370 / 4], s_reg[0x0374 / 4], s_reg[0x0378 / 4], s_reg[0x0360 / 4], s_reg[0x0358 / 4], s_gpu.zeta_offset);
 +            fprintf(stderr, " blend %u %X %X atest %u %X %X fog %u %X %g %g %08X vsh %d", s_gpu.blend_enable, s_gpu.blend_sfactor, s_gpu.blend_dfactor,
 +                    s_gpu.alpha_test, s_gpu.alpha_func, s_gpu.alpha_ref, s_gpu.fog_enable, s_gpu.fog_mode, s_gpu.fog_param[0], s_gpu.fog_param[1], s_gpu.fog_color, vi);
 +            for (st2 = 0; st2 < nst && st2 < 8; st2++)
@@ -3221,6 +3345,7 @@ index 0000000..c560d92
 +static void nvgl_flush(void) {}
 +static int  nvgl_clear(uint32_t param) { (void)param; return 0; }
 +static void nvgl_sync_address(uint32_t base) { (void)base; }
++void xbox_GpuForgetRange(uint32_t va, uint32_t size) { (void)va; (void)size; }
 +static void nvgl_frame(void) {}
 +static int  nvgl_draw_program(float near_z) { (void)near_z; return 0; }
 +

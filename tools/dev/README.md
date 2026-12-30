@@ -43,6 +43,7 @@ after its three arguments.
 | --- | --- |
 | `DS_CAMPAIGN_LOG=1` | `[CAMPAIGN]` lines: mission start, each phase, radio lines, result. Launch.bat sets it. |
 | `DS_TEST_BOT=mission` | The test pilot flies the current phase: it shoots what the phase asks for, flies to its points, mans the gun port. `DS_TEST_BOT=124,s54` makes it hunt a type or a serial number instead. |
+| `DS_TEST_BOT_VIEW=<t>` | The test pilot clicks the right stick at game time t (cockpit view). |
 | `DS_TEST_BOT_GEO=1` | `[GEO]` lines every 2 seconds: the pilot's position, heading and speed and its target's. |
 | `DS_TEST_KILL="type,first,every,count;..."` | Destroys `count` objects of a type, the first at `first` seconds, then one every `every` seconds: passes a phase the pilot is too slow for. |
 | `DS_TEST_SERIAL="serial,time;..."` | Destroys one level object at a time. |
@@ -59,6 +60,10 @@ after its three arguments.
 | `DS_RADAR_GROUPS=<bits>` | Which radar groups the campaign fills: 1 green, 2 red, 4 blue (7 unless set). |
 | `DS_TGTLOG=1` | `[TGT]` lines: the targeting computer's state, the header of its picture and the blocks around it. |
 | `DS_TEST_TGT_DAMAGE=<t>` | Damages the header of the targeting computer's picture at game time t (tests the guard in the game's free). |
+| `DS_TGT_MARKS=0`, `DS_TGT_BRIGHT=0`, `DS_TGT_MODE=<n>` | Targeting computer: no marks from the port; the prototype's dark colours; force its mode. |
+| `RECOMP_GL_STENCIL=0` | No stencil buffer (the targeting computer's screen is grey again). |
+| `RECOMP_GL_SURFDUMP=<w>x<h>` | Writes every 40th use of a surface of that size, sampled as a texture, to `surf_NNN_WxH.bgra`. |
+| `DS_TAIL=<s>` | pause.sh: seconds before the last capture (20). |
 | `RECOMP_GL_LINES=0`, `RECOMP_LINES=0` | Drop the lines and points again (GL renderer, software renderer). |
 | `DS_WATCHDOG_TEST=<n>` | One such report n seconds after the start, whatever the game is doing. |
 | `DS_TEST_FREEZE=<n>` | Freezes the game for good at its n-th frame, to see the watchdog work. |

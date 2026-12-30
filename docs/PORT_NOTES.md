@@ -37,7 +37,7 @@ must match the recompiler's sources byte for byte.
 
 ### Wrapping a function of the game
 
-`tools/gen_renames.json` lists 54 functions. `apply_gen_fixes.py` renames each to
+`tools/gen_renames.json` lists 55 functions. `apply_gen_fixes.py` renames each to
 `sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
 the original name, which does its work and calls the original (or not). In a wrapper the
 arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
@@ -244,7 +244,7 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
   (this byte is 1 in cockpit view) and `MEM8(R + 0xF75)`. In cockpit view `sub_002C59E0` draws the
   radar on a dashboard screen instead (`sub_002CCB50`), when the craft's cockpit object has displays
   (`MEM8(cockpit + 0x279)`). On the TIEs that is the lower left screen. The grey panel in the middle
-  is a glass surface (bump map and cube map) on which the prototype draws nothing.
+  is the targeting computer (see below).
 - Dots: `sub_002C7F80` gathers, within 8000 units, the objects of the groups listed at `0x5DC0A0`:
   0x2D blue, 0x2B green, 0x2C red. Group bits are at object+0x50 (`sub_000B15A0` tests,
   `sub_000B16C0` adds, `sub_000B18F0` removes). `sub_002CB850` draws each dot as a LINE of two
@@ -272,14 +272,30 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
 leaving (`sub_0024CEB0` / `sub_0024CF50` through the craft's virtual table, `sub_002E2180`).
 `sub_002E2F50` then allocates one picture for its render targets (`MEM32(MEM32(0x9ECBB0) + 0x580)`,
 0x11BC00 bytes in the contiguous pool, line 0x486) and frees it when no player uses the computer.
-Models: `CockpitTargetComputer`, `CockpitBinoculars`. Nothing of it shows on the screen yet.
+Models: `CockpitTargetComputer`, `CockpitBinoculars`.
 
-- A player's log (trial 35) ended in the free of that picture: the block's header (0x80 bytes in
-  front, gsys/gsysMalloc.cpp: +0x34 size, bit 4 of +0x39 "fill with 0xDD on free") held a size of
-  0xFFFFFFFF with the fill bit set, and the fill ran off the end of memory. Not reproduced: four
-  entries and exits of the cockpit view with kills leave the header intact here. The blocks around
-  it are display lists (`PDLSystem.cpp` line 352) and the bloom's (`meBlooming.cpp`).
-- `sub_0001AAA0` (the game's free) is wrapped: a header whose size cannot be true is logged
-  (`[DS] heap: ...`) and repaired before the free. Checked with `DS_TEST_TGT_DAMAGE=<t>`, which
-  writes the same damage.
+What it shows: the silhouettes of the marked objects that are behind the screen, seen through it.
+- Every object has a mark (`+0x138`, valid when bit 2 of `+0x135` is set; the game sets it with
+  `sub_000C7C00(object, value)`). While the scene is drawn, the object's pixels write that value to
+  the stencil buffer. Once a frame `sub_002E3C60` calls `sub_0004D180` ("stencilGrab",
+  cgx/gx_Rastport.cpp): one full-screen rectangle per stencil bit, in the colours at `0x5221E0`
+  (bit 0 red, bit 1 green, bit 2 blue), copied to the computer's texture. `sub_002E4070` draws the
+  screen with that texture, at the screen's own position in the picture.
+- The renderer had no stencil buffer, so the rectangles covered everything and the screen was plain
+  grey. `nv2a_gl.inc` now has one (`RECOMP_GL_STENCIL=0` turns it off). The software renderer has none.
+- Port choices, not the prototype's: in level 1 the prototype only sets green marks, and none on the
+  balloons and the X-wings. During a mission `tgt_mark` (ds_campaign.c) gives allies green, enemies
+  red and the current objective blue (`DS_TGT_MARKS=0`: off). The colours are at full alpha, with a
+  lighter blue, because the prototype's came out nearly black (`DS_TGT_BRIGHT=0`: its own values).
+
+Crash when the picture is freed (player's log, trial 35):
+- The renderer kept the freed picture as a surface to be written back to memory. When a new surface
+  or texture overlapped it, the old picture went over whatever the game had put there, block headers
+  included (0x80 bytes in front of a block, gsys/gsysMalloc.cpp: +0x34 size, bit 4 of +0x39 "fill
+  with 0xDD on free"). Without a stencil that picture was all 0xFF: hence the size of 0xFFFFFFFF.
+  Reproduced by entering and leaving the cockpit view fourteen times with the stencil off.
+- `sub_0001AAA0` (the game's free) is wrapped and tells the renderer about every block of 8 KB or
+  more (`xbox_GpuForgetRange`); surfaces in freed memory are dropped, not written back.
+- A header whose size cannot be true is still logged (`[DS] heap: ...`), and that block is not freed.
+  `DS_TEST_TGT_DAMAGE=<t>` writes such damage.
 - `DS_TGTLOG=1` logs the computer's state, the header and the neighbouring blocks.

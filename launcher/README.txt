@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 36, 29 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 37, 30 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
@@ -49,13 +49,26 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 37
+- The targeting computer works: it is the screen in the middle of the TIE
+  cockpits, grey until now. It comes on by itself in cockpit view (click the
+  right stick, or Ctrl); there is no other button. Craft that pass behind the
+  screen show on it as bright shapes: allies green, enemies red, the current
+  objective blue. The prototype only marked allies in level 1; enemies and
+  objectives are marked by this port, during the missions, and the colours are
+  brighter than the prototype's, which were nearly black.
+  Graphics card renderer only: the software renderer does not draw it.
+- Crash after a few changes of view: the renderer wrote the old picture of the
+  targeting computer over memory that the game was already using for something
+  else. It no longer does. If log.txt still holds a line starting with
+  "[DS] heap", please send it.
+
 New in trial 36
 - Crash on leaving the cockpit view (seen in First Strike after a kill): in
   cockpit view the prototype runs its targeting computer and keeps a picture
   for it; on a player's PC the record of that picture's size came back
   damaged and the game crashed when it freed it. The game now checks that
-  record before freeing and repairs it. What damages it is not known yet: if
-  it happens, log.txt holds a line starting with "[DS] heap".
+  record before freeing. (The cause is fixed in trial 37.)
 
 New in trial 35
 - Radar: the orange cone points at the objective of the mission (the place to
@@ -66,8 +79,8 @@ New in trial 35
   drew; the craft icon in the shield circle and the missile icon were lost
   for the same reason and are back.
 - Cockpit view: the radar is on the dashboard, on the lower left screen of
-  the TIEs. The grey screen in the middle stays empty: the prototype has no
-  picture for it and draws nothing on it.
+  the TIEs. (The grey screen in the middle is the targeting computer: see
+  trial 37.)
 
 New in trial 34
 - Cockpit view of the TIE Fighter, Bomber, Interceptor and Advanced over the
