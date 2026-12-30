@@ -287,6 +287,10 @@ before the game: `main.c` calls `ds_menu_boot()`, which opens the window and wai
   you can add your own. PNG and Ogg Vorbis are read with stb_image and stb_vorbis (public domain).
 - `tools/dev/title.sh` walks through it; `DS_HIDE_HUD=1` hides the game's display, for pictures.
 
+The selected entry swings between yellow and red (`PULSE_T`, 1.5 s) and its emblem
+turns about its upright axis (`SPIN_T`, 1.18 s a turn); `entry()` draws the drop
+shadow (`DROP`, `DROP_A`).
+
 ## Targeting computer
 
 `ui/uiGameTargetingComputer.cpp`, object `0x9ECBA4`, per player state at `0x9ECC30 + i*0x110`

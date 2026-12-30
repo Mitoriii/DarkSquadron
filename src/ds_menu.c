@@ -155,6 +155,16 @@ static void text(const char *s, float x, float base, float k, unsigned rgb, int 
     text_at(s, x + 2, base + 2, k, 0, 150); text_at(s, x + 4, base + 4, k, 0, 110);
     text_at(s, x, base, k, rgb, 256);
 }
+/* An entry of a menu: its shadow falls further, a quarter of a capital's height
+ * to the right and down, and lets the picture show through. */
+#define DROP 7.5f
+#define DROP_A 145
+static void entry(const char *s, float x, float base, float k, unsigned rgb, int align)
+{
+    if (align) x -= text_width(s, k) * (align == 1 ? 0.5f : 1.0f);
+    text_at(s, x + DROP * k, base + DROP * k, k, 0, DROP_A);
+    text_at(s, x, base, k, rgb, 256);
+}
 static void shade(int x0, int y0, int x1, int y1, unsigned rgb, int a)
 {
     int x, y;
@@ -326,12 +336,44 @@ static void menu_pad(HWND h)
 
 #define WHITE 0xF2F2F2
 #define GREY  0xA8ACB0
-#define RED   0xC8231C
-static void bar(int x0, int x1, int y0, int y1)     /* the entry picked: a red bar that fades to the right */
+/* The entry picked: its colour swings between yellow and red, and the emblem in
+ * front of it turns about its upright axis, in the same colour. */
+#define PULSE_T 1.5
+#define SPIN_T  1.18
+static unsigned pulse(void)
 {
-    int x, y, pulse = 20 + (int)(18 * sin(GetTickCount() * 0.004));
-    for (y = y0; y < y1; y++) for (x = x0; x < x1; x++) put(x, y, RED, (200 + pulse) * (x1 - x) / (x1 - x0));
-    shade(x0 - 8, y0, x0 - 2, y1, 0xFFFFFF, 200);
+    double k = 0.5 + 0.5 * cos(GetTickCount() * (2 * 3.14159265 / 1000 / PULSE_T));
+    return (unsigned)(206 + 18 * k) << 16 | (unsigned)(36 + 150 * k) << 8 | (unsigned)(22 + 74 * k);
+}
+static void mark(const sprite_t *s, float c, int cx, int cy, unsigned rgb, int alpha)
+{
+    float half; int x, y, i, r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
+    if (!s->px) return;
+    half = s->w * 0.5f;
+    for (y = 0; y < s->h; y++) for (x = -(int)(half * c) - 1; x <= (int)(half * c); x++) {
+        int a = 0, l = 0;
+        for (i = 0; i < 8; i++) {                   /* 8 samples across the pixel */
+            int u = (int)floorf((x + (i + 0.5f) / 8) / c + half); uint32_t v; int va;
+            if (u < 0 || u >= s->w) continue;
+            v = s->px[y * s->w + u]; va = (int)(v >> 24);
+            a += va; l += va * (int)((((v >> 16) & 255) * 77 + ((v >> 8) & 255) * 150 + (v & 255) * 29) >> 8);
+        }
+        if (!a) continue;
+        l = l / a * 256 / 190; if (l > 256) l = 256; a /= 8;
+        put(cx + x, cy - s->h / 2 + y, (unsigned)(r * l >> 8) << 16 | (unsigned)(g * l >> 8) << 8 | (unsigned)(b * l >> 8), (a + (a >> 7)) * alpha >> 8);
+    }
+}
+static void spin(const sprite_t *s, int cx, int cy, unsigned rgb, int drop)
+{
+    float c = (float)fabs(cos(GetTickCount() * (2 * 3.14159265 / 1000 / SPIN_T)));
+    if (c < 0.09f) c = 0.09f;                       /* seen from the side it keeps a little thickness */
+    mark(s, c, cx + drop, cy + drop, 0, DROP_A);
+    mark(s, c, cx, cy, rgb, 256);
+}
+static void bar(int x0, int x1, int y0, int y1)     /* a faint band behind it in the lists, fading to the right */
+{
+    int x, y;
+    for (y = y0; y < y1; y++) for (x = x0; x < x1; x++) put(x, y, 0xFFFFFF, 44 * (x1 - x) / (x1 - x0));
 }
 static void hit(int x0, int x1, int y, int h, int n) { hit_x0 = x0; hit_x1 = x1; hit_y = y; hit_h = h; hit_n = n; }
 
@@ -408,14 +450,14 @@ static sprite_t emblem(int w)
     }
     return s;
 }
-static sprite_t mark_on, mark_off;
+static sprite_t mark_on, mark_list, mark_off;
 
 static void draw(const sprite_t *big, const sprite_t *small)
 {
     static const char *const title[] = { "START", "FREE FLIGHT", "OPTIONS", "QUIT" };
     static const char *const medals[] = { "DONE", "BRONZE", "SILVER", "GOLD" };
     static const unsigned mcol[] = { GREY, 0xD08A4E, 0xD4DAE0, 0xF4C53A };
-    int i, n = entries(), y; char s[96];
+    int i, n = entries(), y; char s[96]; unsigned hot = pulse();
     memcpy(canvas, backdrop, W * H * 4);
     if (screen == S_TITLE) {
         scenes_draw();
@@ -423,10 +465,10 @@ static void draw(const sprite_t *big, const sprite_t *small)
         if (!big->w) text("STAR WARS  DARK SQUADRON", W / 2, 780, 2.2f, WHITE, 1);
         hit(250, 660, 56, 62, n);
         for (i = 0; i < n; i++) {
-            const sprite_t *m = i == sel ? &mark_on : &mark_off;
             y = 56 + 62 * i;
-            sprite(m, 288 - m->w / 2, y + 31 - m->h / 2);
-            text(title[i], 326, y + 49, 1.4f, i == sel ? 0xF2A93B : 0xFFFFFF, 0);
+            if (i == sel) spin(&mark_on, 288, y + 31, hot, 10);
+            else { mark(&mark_off, 1, 296, y + 39, 0, DROP_A); sprite(&mark_off, 288 - mark_off.w / 2, y + 31 - mark_off.h / 2); }
+            entry(title[i], 326, y + 49, 1.4f, i == sel ? hot : 0xFFFFFF, 0);
         }
         return;
     }
@@ -436,15 +478,15 @@ static void draw(const sprite_t *big, const sprite_t *small)
         hit(70, 1210, 262, 66, n);
         shade(50, 254, 1230, 262 + 66 * n + 8, 0, 135);
         for (i = 0; i < n; i++) {
-            const char *nm, *brief, *craft; int medal; float t; unsigned col = i == sel ? 0xFFFFFF : GREY;
+            const char *nm, *brief, *craft; int medal; float t; unsigned col = i == sel ? hot : GREY;
             ds_campaign_info(i, &nm, &brief, &craft, &medal, &t); y = 262 + 66 * i;
-            if (i == sel) bar(82, 1210, y + 4, y + 62);
-            sprintf(s, "%d", i + 1); text(s, 112, y + 45, 1.2f, col, 1);
-            text(nm, 150, y + 45, 1.2f, col, 0);
-            text(craft, 540, y + 44, 0.95f, col, 0);
+            if (i == sel) { bar(50, 1230, y + 4, y + 62); spin(&mark_list, 80, y + 33, hot, 7); }
+            sprintf(s, "%d", i + 1); entry(s, 112, y + 45, 1.2f, col, 1);
+            entry(nm, 150, y + 45, 1.2f, col, 0);
+            entry(craft, 540, y + 44, 0.95f, col, 0);
             if (medal >= 0) {
-                text(medals[medal], 900, y + 44, 0.95f, mcol[medal], 0);
-                sprintf(s, "%d:%02d", (int)t / 60, (int)t % 60); text(s, 1180, y + 44, 0.95f, col, 2);
+                entry(medals[medal], 900, y + 44, 0.95f, mcol[medal], 0);
+                sprintf(s, "%d:%02d", (int)t / 60, (int)t % 60); entry(s, 1180, y + 44, 0.95f, col, 2);
             }
         }
         { const char *nm, *brief, *craft; int medal; float t; ds_campaign_info(sel, &nm, &brief, &craft, &medal, &t); text(brief, W / 2, 844, 1.0f, WHITE, 1); }
@@ -454,11 +496,11 @@ static void draw(const sprite_t *big, const sprite_t *small)
         hit(250, 1030, 330, 78, n);
         shade(230, 316, 1050, 330 + 78 * n + 14, 0, 135);
         for (i = 0; i < n; i++) {
-            static const char *const on[] = { "Renderer", "Full screen", "Menu music" }; unsigned col = i == sel ? 0xFFFFFF : GREY;
+            static const char *const on[] = { "Renderer", "Full screen", "Menu music" }; unsigned col = i == sel ? hot : GREY;
             y = 330 + 78 * i;
-            if (i == sel) bar(262, 1030, y + 6, y + 72);
-            text(op ? on[i] : free_name[i], 290, y + 53, 1.3f, col, 0);
-            if (op) text(i == 0 ? (opt.software ? "Software (slow)" : "Graphics card") : (i == 1 ? opt.fullscreen : opt.music) ? "On" : "Off", 1000, y + 52, 1.1f, col, 2);
+            if (i == sel) { bar(230, 1050, y + 6, y + 72); spin(&mark_list, 260, y + 39, hot, 8); }
+            entry(op ? on[i] : free_name[i], 290, y + 53, 1.3f, col, 0);
+            if (op) entry(i == 0 ? (opt.software ? "Software (slow)" : "Graphics card") : (i == 1 ? opt.fullscreen : opt.music) ? "On" : "Off", 1000, y + 52, 1.1f, col, 2);
         }
         if (!op) text("Fly without missions or time limits", W / 2, 844, 1.0f, WHITE, 1);
     }
@@ -491,7 +533,7 @@ static void menu_run(HWND h, HDC dc)
     backdrop_make();
     logo = stbi_load("menu\\logo.png", &logo_w, &logo_h, &n, 4);
     fprintf(stderr, "[MENU] logo: %s\n", logo ? "menu\\logo.png" : "none"); fflush(stderr);
-    big = logo_scaled(860); small = logo_scaled(460); mark_on = emblem(46); mark_off = emblem(30); scenes_load();
+    big = logo_scaled(860); small = logo_scaled(460); mark_on = emblem(52); mark_list = emblem(40); mark_off = emblem(30); scenes_load();
     music_on = opt.music;
     if (!getenv("RECOMP_MUTE")) music_thread = CreateThread(NULL, 0, music_run, NULL, 0, NULL);
     if (atoi(getenv("DS_MENU")) == 2) {             /* from a mission: its line in the list */
@@ -512,7 +554,7 @@ static void menu_run(HWND h, HDC dc)
     xbox_fb_premenu_msg = NULL;
     memset(canvas, 0, W * H * 4); show(h, dc, &bi);
     for (n = 0; n < scene_n; n++) stbi_image_free(scene[n].px);
-    free(scene_edge); free(scene_light); free(mark_on.px); free(mark_off.px);
+    free(scene_edge); free(scene_light); free(mark_on.px); free(mark_list.px); free(mark_off.px);
     stbi_image_free(logo); free(big.px); free(small.px); free(atlas); free(backdrop); free(canvas);
     SetEvent(ev_done);
 }
