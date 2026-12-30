@@ -235,7 +235,7 @@ extern MCPXAPUState *g_apu_state;
  * A frozen game leaves nothing to work from: no crash, no last line. So a
  * host thread watches the game's frame counter (ds_frame_beat, bumped by the
  * frame-time function in ds_fixes.c). When no frame has come for
- * DS_WATCHDOG_SECS seconds (8 unless set, 0 turns it off) it writes to the
+ * DS_WATCHDOG_SECS seconds (4 unless set, 20 while the level loads, 0 turns it off) it writes to the
  * log where every thread of the process is: its call chain, innermost
  * first, as offsets into the exe ("exe+0x1234") or into a DLL. Translated
  * functions call each other as C functions, so that chain is the game's own
@@ -552,7 +552,7 @@ static DWORD WINAPI wd_thread(LPVOID arg)
             reported = 0;
             continue;
         }
-        if (limit && ++still >= limit && !reported && reports < 3) {
+        if (limit && ++still >= (now < 60 && limit < 20 ? 20 : limit) && !reported && reports < 3) {
             reported = 1;
             reports++;
             snprintf(line, sizeof line, "the game has drawn no frame for %u s", still);
@@ -565,7 +565,7 @@ static DWORD WINAPI wd_thread(LPVOID arg)
 static void ds_watchdog_start(void)
 {
     const char *e = getenv("DS_WATCHDOG_SECS");
-    unsigned secs = e && *e ? (unsigned)atoi(e) : 8;
+    unsigned secs = e && *e ? (unsigned)atoi(e) : 4;
     HANDLE h;
 
     if (!secs && !getenv("DS_WATCHDOG_TEST"))

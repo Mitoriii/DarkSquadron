@@ -10,9 +10,12 @@
    its heap with its models).
 3. recomp_0001.c: one read of the CR3 register (a page-table walk that nothing
    calls) becomes a constant.
+4. DirectSound's "voice lists busy" counter (recomp_0129.c, recomp_0130.c): its
+   16 additions and subtractions go through ds_sound_busy() of src/ds_fixes.c.
+   Two host threads doing them at once lost one, and the game froze.
 The script stops if anything it expects is missing: the generated code must
 come from the same executable and the same version of the recompiler."""
-import json, os, sys
+import json, os, re, sys
 
 # The recompiler writes its files with the line ends of the system it runs on
 # (CR LF on Windows): read them either way, write Unix ones.
@@ -59,7 +62,21 @@ def main(gen):
         raise SystemExit('recomp_0001.c: expected one read of cr3, found %d' % text.count(old))
     text = text.replace(old, '    /* CR3 page-table walk; no page tables in the port and no direct caller. */\n    eax = 0;\n')
     write(path, text)
-    print('generated code fixed: %d functions renamed, recomp_types.h and recomp_0001.c patched' % done)
+
+    busy = 0
+    for name in ('recomp_0129.c', 'recomp_0130.c'):
+        path = os.path.join(gen, name)
+        parts = re.split(r'(?m)^(?=void sub_[0-9A-F]{8}\w*\(void\)$)', read(path))
+        for i, part in enumerate(parts):
+            m = re.match(r'void sub_([0-9A-F]{8})', part)
+            if m and 0x49A000 <= int(m.group(1), 16) < 0x4A4000:
+                parts[i], n = re.subn(r'MEM32\((\w+) \+ 0x84\) = MEM32\(\1 \+ 0x84\) ([+-]) 1;',
+                                      r'ds_sound_busy(&MEM32(\1 + 0x84), \g<2>1);', part)
+                busy += n
+        write(path, 'void ds_sound_busy(volatile unsigned int *count, int step);\n' + ''.join(parts))
+    if busy != 16:
+        raise SystemExit('DirectSound: expected 16 changes of the busy counter, found %d' % busy)
+    print('generated code fixed: %d functions renamed, %d counter changes made atomic, recomp_types.h and recomp_0001.c patched' % (done, busy))
 
 if __name__ == '__main__':
     if len(sys.argv) != 2:

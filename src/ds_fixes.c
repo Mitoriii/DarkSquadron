@@ -1934,3 +1934,126 @@ void sub_0004D180(void)
     }
     sub_0004D180_orig();
 }
+
+/* ---- the sound engine's endless wait -----------------------------------------
+ * The game's sound library stops a voice (sub_003FEAD0), then asks DirectSound
+ * for its status until it is no longer "playing", with no limit. The answer
+ * changes when DirectSound's interrupt routine (sub_0049B3C8) is told the
+ * voice is idle. That routine leaves the voice lists alone while a counter,
+ * DirectSound object + 0x84, is not zero: whoever works on the lists adds 1,
+ * then takes it off. On the console's one processor plain additions were
+ * enough. Here the deferred routine and the game's threads run on different
+ * cores: two of them at once and one change is lost, the counter stays at 1,
+ * no voice is ever reported idle again, and the next stop froze the game,
+ * its sounds still playing.
+ * Worse, both were then changing the lists themselves, which can tie them in a
+ * knot: the interrupt thread goes round for ever and the picture stops.
+ * tools/apply_gen_fixes.py sends the 16 changes here. Between the "+1" and the
+ * "-1" the lists belong to one thread; the interrupt routine takes its turn
+ * like the others. No wait is longer than a tenth of a second.
+ * For tests: DS_SOUND_RACE=<microseconds> is the old way, with that long
+ * between the read and the write (the freeze comes within seconds);
+ * DS_SOUND_HOLD=<microseconds> keeps the lists that much longer, and counts
+ * how often a thread had to wait for them. */
+__declspec(dllimport) unsigned long __stdcall GetTickCount(void);
+__declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+__declspec(dllimport) int __stdcall SwitchToThread(void);
+__declspec(dllimport) int __stdcall QueryPerformanceCounter(long long *);
+__declspec(dllimport) int __stdcall QueryPerformanceFrequency(long long *);
+extern void mcpx_apu_voice_report(const uint16_t *h, int n);
+static volatile long snd_owner, snd_waits, snd_late;
+static int snd_depth, snd_race = -1, snd_hold;          /* snd_depth: only its owner touches it */
+static void snd_spin(int us)
+{
+    long long f, a, b;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    do QueryPerformanceCounter(&b); while ((b - a) * 1000000 < us * f);
+}
+static void snd_take(void)
+{
+    long me = (long)GetCurrentThreadId();
+    if (snd_owner != me && !__sync_bool_compare_and_swap(&snd_owner, 0, me)) {
+        unsigned long t0 = GetTickCount();
+        __sync_fetch_and_add(&snd_waits, 1);
+        while (!__sync_bool_compare_and_swap(&snd_owner, 0, me)) {
+            if (GetTickCount() - t0 >= 100) { __sync_fetch_and_add(&snd_late, 1); return; }
+            SwitchToThread();
+        }
+    }
+    snd_depth++;
+}
+static void snd_leave(void)
+{
+    if (snd_owner == (long)GetCurrentThreadId() && --snd_depth <= 0) { snd_depth = 0; __sync_synchronize(); snd_owner = 0; }
+}
+void ds_sound_busy(volatile unsigned int *count, int step)
+{
+    if (snd_race < 0) {
+        const char *e = getenv("DS_SOUND_HOLD"); snd_hold = e ? atoi(e) : 0;
+        e = getenv("DS_SOUND_RACE"); snd_race = e ? atoi(e) : 0;
+    }
+    if (snd_race > 0) {
+        unsigned int v = *count;
+        snd_spin(snd_race);
+        *count = v + step;
+        return;
+    }
+    if (step > 0) {
+        snd_take();
+        __sync_fetch_and_add(count, step);
+        if (snd_hold > 0) {
+            static unsigned long said; unsigned long now = GetTickCount();
+            snd_spin(snd_hold);
+            if (now - said > 5000) { said = now; fprintf(stderr, "[DS] sound lists: %ld waits so far, %ld too long\n", snd_waits, snd_late); fflush(stderr); }
+        }
+    } else {
+        __sync_fetch_and_add(count, step);
+        snd_leave();
+    }
+}
+extern void sub_0049B3C8_orig(void);
+void sub_0049B3C8(void)
+{
+    if (snd_race > 0) { sub_0049B3C8_orig(); return; }
+    snd_take();
+    sub_0049B3C8_orig();
+    snd_leave();
+}
+
+/* The status call. The wait above normally ends within 15 ms. A safety net,
+ * should a voice still not answer: after half a second the state goes to the
+ * log and a counter left behind is put right; after two the voice is called
+ * stopped, so that the game goes on. */
+extern void sub_00494C62_orig(void);
+void sub_00494C62(void)
+{
+    uint32_t ret = MEM32(g_esp), buf = MEM32(g_esp + 4), st = MEM32(g_esp + 8);
+    static unsigned long t0, idle; static int waiting, step, said;
+    sub_00494C62_orig();
+    if (ret != 0x3FEB25) return;
+    if (!(MEM32(st) & 1)) {
+        if (step) { fprintf(stderr, "[DS] sound: the voice stopped after %lu ms, the game goes on\n", GetTickCount() - t0); fflush(stderr); }
+        waiting = 0;
+        return;
+    }
+    if (!waiting) { waiting = 1; step = 0; t0 = idle = GetTickCount(); }
+    {
+        uint32_t voice = MEM32(buf + 4), busy = MEM32(voice + 8) + 0x84;
+        unsigned long now = GetTickCount();
+        if (!MEM32(busy)) idle = now;                   /* the last time the lists were free */
+        if (!step && now - t0 > 500) {
+            uint16_t h[8]; int i, n = MEM8(voice + 0x64);
+            step = 1;
+            if (said++ < 20) {
+                for (i = 0; i < 8; i++) h[i] = MEM16(voice + 0xC + 2 * i);
+                fprintf(stderr, "[DS] sound: a voice has not stopped after %lu ms (object %08X flags %04X, lists busy: %d, for %lu ms)\n",
+                        now - t0, voice, MEM16(voice + 0x12), (int)MEM32(busy), now - idle);
+                mcpx_apu_voice_report(h, n > 8 ? 8 : n);
+            }
+            if (now - idle > 400) MEM32(busy) = 0;
+        } else if (step && now - t0 > 2000) {
+            fprintf(stderr, "[DS] sound: still not stopped after %lu ms, given up on\n", now - t0); fflush(stderr);
+            MEM32(st) = 0; waiting = 0;
+        }
+    }
+}

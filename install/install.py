@@ -282,9 +282,11 @@ def main():
     shutil.copyfile(exe, os.path.join(out, 'DarkSquadron.exe'))
     for name in ('Launch.bat', 'README.txt'):
         shutil.copyfile(os.path.join(REPO, 'launcher', name), os.path.join(out, name))
-    menu = os.path.join(REPO, 'launcher', 'menu')      # the main menu's logo and music; a background.png already there stays
+    menu = os.path.join(REPO, 'launcher', 'menu')      # the main menu's logo and music; a background.png or a music.ogg already there stays
     os.makedirs(os.path.join(out, 'menu'), exist_ok=True)
     for name in os.listdir(menu):
+        if name == 'music.ogg' and os.path.exists(os.path.join(out, 'menu', name)):
+            continue                                  # the player's own choice of music
         shutil.copyfile(os.path.join(menu, name), os.path.join(out, 'menu', name))
     if os.path.abspath(out) != os.path.abspath(proto):
         say('note: Launch.bat expects darksquadron_prototype.xbe and the data folder next to it; copy them to ' + out)

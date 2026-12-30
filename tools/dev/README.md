@@ -55,7 +55,9 @@ after its three arguments.
 | `DS_HITLOG_PLAYER=1` | `[HITPLAYER]` lines: who hit the player, with what, for how much. |
 | `DS_HPLOG=1` | The address of the player's hit points (for `hpwatch.sh`). |
 | `DS_STATLOG=1` | The game's own statistics (shots, hits, kills, lives, time). |
-| `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (8 unless set, 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (4 unless set, 20 while the level loads; 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_SOUND_HOLD=<us>` | Keeps the sound engine's voice lists that much longer and counts the threads that had to wait for them. Needs `DS_SOUND=1`. |
+| `DS_SOUND_RACE=<us>` | Brings back the lost counter change that froze the sound engine, to test the safety net (`docs/PORT_NOTES.md`, "The freeze"). Needs `DS_SOUND=1`. |
 | `DS_RADARLOG=1` | `[RADAR]` lines: the objective given to the radar, the player's place, the radar's state; `[RADARDRAW]` lines from the radar's draw. |
 | `DS_RADAR_TEST="dx,dz"` | The radar's objective is that far from the player along the world's axes. |
 | `DS_RADAR_GROUPS=<bits>` | Which radar groups the campaign fills: 1 green, 2 red, 4 blue (7 unless set). |
@@ -81,11 +83,11 @@ console. Without drawing, the city and the space battle run at about real time.
 
 ## Reading a freeze report
 
-When no frame has come for 8 seconds the game writes into its log where each
+When no frame has come for 4 seconds the game writes into its log where each
 of its threads is, innermost function first:
 
 ```
-[WATCHDOG] the game has drawn no frame for 8 s (last frame 5231). Level 8. Mask lock: thread 604, depth 1. ...
+[WATCHDOG] the game has drawn no frame for 4 s (last frame 5231). Level 8. Mask lock: thread 604, depth 1. ...
 [WATCHDOG]  thread 36: exe+0x1BBA555 exe+0x1BBB24D ... kernel32.dll+0x293D1 ntdll.dll+0x5598B
 ```
 

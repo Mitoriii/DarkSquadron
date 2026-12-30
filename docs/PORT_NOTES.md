@@ -37,7 +37,7 @@ must match the recompiler's sources byte for byte.
 
 ### Wrapping a function of the game
 
-`tools/gen_renames.json` lists 55 functions. `apply_gen_fixes.py` renames each to
+`tools/gen_renames.json` lists 57 functions. `apply_gen_fixes.py` renames each to
 `sub_XXXXXXXX_orig` in the generated code, and `src/ds_fixes.c` defines a function with
 the original name, which does its work and calls the original (or not). In a wrapper the
 arguments are on the guest stack at `MEM32(g_esp + 4…)`, `this` is in `g_ecx`, the result
@@ -187,7 +187,7 @@ start while another test is running.
 
 A frozen game leaves nothing to work from, and no debugger shows the call chain of a
 recompiled program under Wine (gdb stops at the first frame). So the game reports its own
-freezes. `src/main.c` starts a thread that watches the frame counter; after 8 seconds
+freezes. `src/main.c` starts a thread that watches the frame counter; after 4 seconds
 without a frame (`DS_WATCHDOG_SECS`) it stops each thread in turn, reads its call chain
 and writes it to the log as `exe+0x...` offsets, with the state of what froze the game
 before: who holds the mask lock, how many visibility tests are listed, how many callback
@@ -202,6 +202,32 @@ to a return, and never comes back from a loop, which the game's main loop is. Ev
 of a stopped thread's stack is checked against the stack's bounds first, and the report
 is written straight to the log's handle, so that a thread stopped inside a print cannot
 hold it back.
+
+### The freeze with the sound still playing
+
+Reported on trials 31 and 39, both times on a real PC. The game's sound library stops a
+voice in `sub_003FEAD0` and asks DirectSound for its status until it is no longer playing,
+with no limit. DirectSound's interrupt routine clears that state when the hardware reports
+the voice idle, but ignores the report while its "lists busy" counter (object + 0x84) is
+not zero. The counter goes up and down with plain additions: safe on the console's one
+processor, not here, where DirectSound's deferred routine and the game's threads run on
+different cores. One lost change leaves the counter at 1 for good, and the next stop waits
+for ever while the game's main thread waits for the sound library's lock.
+
+The two threads were also inside the lists at the same time, and a list tied in a knot
+keeps the interrupt thread going round for ever: the graphics processor's interrupts are no
+longer served and the picture stops too. This was seen once with the old arithmetic
+brought back on purpose, never reported.
+
+`apply_gen_fixes.py` sends the 16 changes to `ds_sound_busy()` (`src/ds_fixes.c`), which
+gives the lists to one thread at a time between the "+1" and the "-1", the interrupt routine
+included (waits are cut short at 100 ms). `DS_SOUND_HOLD=200` keeps them 200 microseconds
+longer and counts the collisions: 117 in one attempt at mission 1, all of them orderly. A safety net in the
+status call (`sub_00494C62`) puts a counter left behind right after half a second and gives
+up on a voice after two; both write `[DS] sound:` lines. `DS_SOUND_RACE=30` brings the old
+arithmetic back with 30 microseconds between read and write: the freeze (now caught by the
+net) comes within seconds. The recompiler's own answer, `RECOMP_DISPATCH_GATE=1`, stops this
+game from starting.
 
 ## Known problems
 
@@ -282,7 +308,9 @@ before the game: `main.c` calls `ds_menu_boot()`, which opens the window and wai
   above the baseline, ABC widths (8 bits), character code; `0x1200`, the glyphs, 1024 x 256, 8 bits a
   pixel, swizzled.
 - Pictures and music: the `menu` folder next to the program (`background.png`, `logo.png`,
-  `scene1.png` to `scene8.png`, `music.ogg`), each optional. The repository has the logo and the music,
+  `scene1.png` to `scene8.png`, `music.ogg`), each optional. A `LOOPSTART=<samples>` tag in
+  `music.ogg` makes the music go on from there instead of from its beginning. The installer
+  leaves a `music.ogg` that is already there alone. The repository has the logo and the music,
   both made for this port. It has no background and no scenes: a plain dark wall is drawn instead, and
   you can add your own. PNG and Ogg Vorbis are read with stb_image and stb_vorbis (public domain).
 - `tools/dev/title.sh` walks through it; `DS_HIDE_HUD=1` hides the game's display, for pictures.

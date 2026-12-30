@@ -223,23 +223,29 @@ static volatile LONG music_stop, music_on; static HANDLE music_thread;
 static DWORD WINAPI music_run(LPVOID u)
 {
     enum { NB = 4, FR = 4096 };
-    static short buf[NB][FR * 2]; WAVEHDR hd[NB]; WAVEFORMATEX wf; HWAVEOUT wo = NULL; int err = 0, i, k, n; float vol = 0;
+    static short buf[NB][FR * 2]; WAVEHDR hd[NB]; WAVEFORMATEX wf; HWAVEOUT wo = NULL; int err = 0, i, k, n; float vol = 0; unsigned loop = 0;
     stb_vorbis *v = stb_vorbis_open_filename("menu\\music.ogg", &err, NULL); stb_vorbis_info vi;
     (void)u;
     if (!v) { fprintf(stderr, "[MENU] no menu\\music.ogg\n"); return 0; }
     vi = stb_vorbis_get_info(v);
+    {   /* a LOOPSTART tag (in samples): what comes before it is played once */
+        stb_vorbis_comment c = stb_vorbis_get_comment(v);
+        for (i = 0; i < c.comment_list_length; i++) if (!_strnicmp(c.comment_list[i], "LOOPSTART=", 10)) loop = (unsigned)strtoul(c.comment_list[i] + 10, NULL, 10);
+        if (loop >= stb_vorbis_stream_length_in_samples(v)) loop = 0;
+        stb_vorbis_seek_start(v);
+    }
     memset(&wf, 0, sizeof wf); wf.wFormatTag = WAVE_FORMAT_PCM; wf.nChannels = 2; wf.nSamplesPerSec = vi.sample_rate; wf.wBitsPerSample = 16; wf.nBlockAlign = 4; wf.nAvgBytesPerSec = vi.sample_rate * 4;
     if (waveOutOpen(&wo, WAVE_MAPPER, &wf, 0, 0, CALLBACK_NULL)) { fprintf(stderr, "[MENU] no sound device for the music\n"); stb_vorbis_close(v); return 0; }
     memset(hd, 0, sizeof hd);
     for (i = 0; i < NB; i++) { hd[i].lpData = (LPSTR)buf[i]; hd[i].dwBufferLength = sizeof buf[i]; waveOutPrepareHeader(wo, &hd[i], sizeof hd[i]); hd[i].dwFlags |= WHDR_DONE; }
-    fprintf(stderr, "[MENU] music: %u Hz, %.1f s\n", vi.sample_rate, stb_vorbis_stream_length_in_seconds(v)); fflush(stderr);
+    fprintf(stderr, "[MENU] music: %u Hz, %.1f s, loops from %.1f s\n", vi.sample_rate, stb_vorbis_stream_length_in_seconds(v), (double)loop / vi.sample_rate); fflush(stderr);
     for (i = 0; ; i = (i + 1) % NB) {
         int rewound = 0;
         while (!(hd[i].dwFlags & WHDR_DONE)) Sleep(5);
         if (music_stop && vol <= 0) break;
-        for (n = 0; n < FR; ) {                     /* past the end it goes on from the start, without a gap */
+        for (n = 0; n < FR; ) {                     /* past the end it goes on from the loop point, without a gap */
             k = stb_vorbis_get_samples_short_interleaved(v, 2, buf[i] + n * 2, (FR - n) * 2);
-            if (k <= 0) { if (rewound++) break; stb_vorbis_seek_start(v); } else { n += k; rewound = 0; }
+            if (k <= 0) { if (rewound++) break; if (!loop || !stb_vorbis_seek(v, loop)) stb_vorbis_seek_start(v); } else { n += k; rewound = 0; }
         }
         for (; n < FR; n++) buf[i][n * 2] = buf[i][n * 2 + 1] = 0;
         for (n = 0; n < FR; n++) {                  /* in within a tenth of a second, out within half of one */

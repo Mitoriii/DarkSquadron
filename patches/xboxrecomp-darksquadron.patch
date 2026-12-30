@@ -1,5 +1,5 @@
 diff --git a/src/apu/apu_vp.c b/src/apu/apu_vp.c
-index 2f74341..4862666 100644
+index 2f74341..f855623 100644
 --- a/src/apu/apu_vp.c
 +++ b/src/apu/apu_vp.c
 @@ -23,6 +23,8 @@
@@ -19,6 +19,37 @@ index 2f74341..4862666 100644
  
      /* Get volume bins */
      int bin[8];
+@@ -1973,3 +1976,30 @@ void mcpx_apu_vp_reset(MCPXAPUState *d)
+         hrtf_filter_init(&d->vp.filters[v].hrtf);
+     }
+ }
++
++/* Where the voices of a buffer the title waits for stand (at most 8): one
++ * line for the log. */
++void mcpx_apu_voice_report(const uint16_t *h, int n)
++{
++    extern MCPXAPUState *g_apu_state;
++    MCPXAPUState *d = g_apu_state;
++    char line[900]; int len = 0;
++
++    if (!d) return;
++    len += snprintf(line + len, sizeof line - len, "[APU] waited for: FECTL %08X FETFORCE1 %08X ISTS %08X last trap %04X queued %d;",
++                    d->regs[NV_PAPU_FECTL], d->regs[NV_PAPU_FETFORCE1], d->regs[NV_PAPU_ISTS], d->vp.idle_trap_last, s_feq_n);
++    for (int k = 0; k < n && k < 8; k++) {
++        uint16_t v = h[k];
++        if (v >= MCPX_HW_MAX_VOICES) continue;
++        len += snprintf(line + len, sizeof line - len, " voice %02X state %08X link %08X listed", v,
++                        voice_get_mask(d, v, NV_PAVS_VOICE_PAR_STATE, 0xFFFFFFFF), voice_get_mask(d, v, NV_PAVS_VOICE_TAR_PITCH_LINK, 0xFFFFFFFF));
++        for (int list = 0; list < 3; list++) {
++            uint32_t c = d->regs[voice_list_regs[list].top]; int i;
++            for (i = 0; i < MCPX_HW_MAX_VOICES && c < MCPX_HW_MAX_VOICES && c != v; i++)
++                c = voice_get_mask(d, (uint16_t)c, NV_PAVS_VOICE_TAR_PITCH_LINK, NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
++            len += snprintf(line + len, sizeof line - len, " %d:%s(%d, end %X)", list, c == v ? "yes" : "no", i, c);
++        }
++    }
++    fprintf(stderr, "%s\n", line);
++    fflush(stderr);
++}
 diff --git a/src/apu/apu_xaudio2.c b/src/apu/apu_xaudio2.c
 index b1df825..80f6422 100644
 --- a/src/apu/apu_xaudio2.c
