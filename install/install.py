@@ -5,8 +5,8 @@
 
 PROTOTYPE_DIR is the folder that holds darksquadron_prototype.xbe and the
 `data` folder of the 30 June 2004 prototype. Nothing in it is changed: the
-installer adds DarkSquadron.exe, Launch.bat, README.txt and a `campaign`
-folder next to them.
+installer adds DarkSquadron.exe, Launch.bat, README.txt and the `campaign`
+and `menu` folders next to them.
 
 What it does, in order (about 20 minutes, most of it compiling):
   1. checks that the executable is the prototype this port was made for;
@@ -282,6 +282,10 @@ def main():
     shutil.copyfile(exe, os.path.join(out, 'DarkSquadron.exe'))
     for name in ('Launch.bat', 'README.txt'):
         shutil.copyfile(os.path.join(REPO, 'launcher', name), os.path.join(out, name))
+    menu = os.path.join(REPO, 'launcher', 'menu')      # the main menu's logo and music; a background.png already there stays
+    os.makedirs(os.path.join(out, 'menu'), exist_ok=True)
+    for name in os.listdir(menu):
+        shutil.copyfile(os.path.join(menu, name), os.path.join(out, 'menu', name))
     if os.path.abspath(out) != os.path.abspath(proto):
         say('note: Launch.bat expects darksquadron_prototype.xbe and the data folder next to it; copy them to ' + out)
     say('done. Double-click Launch.bat in ' + out)

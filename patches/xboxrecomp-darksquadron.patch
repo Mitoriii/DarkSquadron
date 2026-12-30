@@ -4776,13 +4776,43 @@ index 1374888..f0fb316 100644
      return 20;
  }
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
-index cee70c0..899862e 100644
+index cee70c0..8a415b6 100644
 --- a/src/video/fb_present.c
 +++ b/src/video/fb_present.c
-@@ -269,6 +269,375 @@ static void fb_toggle_fullscreen(HWND h)
+@@ -244,9 +244,10 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
+ /* Alt+Enter / F11: borderless fullscreen on the window's monitor, and back.
+  * (DXGI's own Alt+Enter, exclusive mode at the frame's 640x480, is off --
+  * gpu_present.c; both presenters letterbox to any size.) */
++static int s_fb_full;
+ static void fb_toggle_fullscreen(HWND h)
+ {
+-    static int full;
++#define full s_fb_full
+     static RECT saved;
+     static LONG_PTR saved_style;
+     if (!full) {
+@@ -267,6 +268,389 @@ static void fb_toggle_fullscreen(HWND h)
+                      saved.bottom - saved.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
+         full = 0;
      }
- }
- 
++#undef full
++}
++
++/* A title's own screen before its first picture (a main menu): when set
++ * before the window starts, `xbox_fb_premenu` runs on the window's thread
++ * with the window and its DC, and the window goes on as usual when it
++ * returns (hwnd NULL: there is no window). Meanwhile messages are offered to
++ * `xbox_fb_premenu_msg` first; it returns 1 for those it takes. */
++void (*xbox_fb_premenu)(HWND hwnd, HDC hdc);
++int (*xbox_fb_premenu_msg)(HWND hwnd, UINT m, WPARAM w, LPARAM l);
++static HWND s_fb_hwnd;
++/* From that screen (the window's thread): is the window full screen, after changing it if asked. */
++int xbox_FramebufferWindowFullscreen(int toggle)
++{
++    if (toggle && s_fb_hwnd) fb_toggle_fullscreen(s_fb_hwnd);
++    return s_fb_full;
++}
++
 +
 +/* ---- host menu -----------------------------------------------------------
 + *
@@ -4867,8 +4897,6 @@ index cee70c0..899862e 100644
 +/* While the title has shown nothing but black (it loads a level for a
 + * while before its first picture), say so in the window. The text is
 + * RECOMP_LOADING_TEXT when the menu started this process. */
-+static HWND s_fb_hwnd;
-+
 +static void fb_loading_draw(void)
 +{
 +    static HDC dc;
@@ -5150,12 +5178,19 @@ index cee70c0..899862e 100644
 +                if (v) s_rgb[(size_t)dy * w + dx] = v == 0x010101u ? 0 : v;
 +            }
 +    }
-+}
-+
+ }
+ 
  static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
- {
-     /* First press only (bit 30: the key was already down), and with Alt held
-@@ -303,6 +672,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+@@ -280,6 +664,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+     }
+     if (m == WM_SYSKEYDOWN && w == VK_RETURN)
+         return 0;                       /* auto-repeat of Alt+Enter */
++    if (xbox_fb_premenu_msg && xbox_fb_premenu_msg(h, m, w, l))
++        return 0;
+     switch (m) {
+     case WM_CLOSE:
+     case WM_DESTROY:
+@@ -303,6 +689,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
  
      case WM_KEYDOWN:
      case WM_SYSKEYDOWN:
@@ -5164,7 +5199,7 @@ index cee70c0..899862e 100644
          xbox_InputKeySet((int)w, 1);
          /* A Shift, Ctrl or Alt is also its side's key, for bindings to
           * "lshift" and the like; wParam stays the either-side one. */
-@@ -530,12 +901,21 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -530,15 +918,25 @@ static DWORD WINAPI fb_thread(LPVOID unused)
                                 && r.bottom - r.top <= work.bottom - work.top))
                  break;
          }
@@ -5192,7 +5227,20 @@ index cee70c0..899862e 100644
      }
      if (!hwnd) {
          InterlockedExchange(&s_fb_running, 0);
-@@ -572,12 +952,18 @@ static DWORD WINAPI fb_thread(LPVOID unused)
++        if (xbox_fb_premenu) xbox_fb_premenu(NULL, NULL);
+         return 0;
+     }
+     hdc = GetDC(hwnd);
+@@ -547,6 +945,8 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+         if (fs && *fs && *fs != '0')
+             fb_toggle_fullscreen(hwnd);
+     }
++    if (xbox_fb_premenu)
++        xbox_fb_premenu(hwnd, hdc);
+ 
+     memset(&bi, 0, sizeof(bi));
+     bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
+@@ -572,12 +972,18 @@ static DWORD WINAPI fb_thread(LPVOID unused)
              TranslateMessage(&msg);
              DispatchMessageA(&msg);
          }
@@ -5211,7 +5259,7 @@ index cee70c0..899862e 100644
              paced = fb_show(hwnd, hdc, &bi);
          } else if (s_fb_va && s_fb_pitch && s_rgb) {
              /* No flip yet, or pinned with RECOMP_FB_VA: read guest memory as
-@@ -587,7 +973,19 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -587,7 +993,19 @@ static DWORD WINAPI fb_thread(LPVOID unused)
              fb_convert(src, s_fb_pitch / s_fb_width);
              if (!fb_pinned)
                  fb_overlay();

@@ -1,0 +1,2 @@
+stb_image.h (v2.34) and stb_vorbis.c (v1.25), https://github.com/nothings/stb
+Public domain, or the MIT License, at your choice: the full text is at the end of each file in src/.

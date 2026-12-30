@@ -1519,6 +1519,10 @@ void sub_002B0D10(void)
      * menu opens, and the picture it stops on stays behind the menu: the lines
      * go at once, so that they are not in it. */
     if (MEM8(0x9ED571) || MEM8(0x9ED572)) vis = 0;
+    {   /* DS_HIDE_HUD=1: the game's own "no HUD" switch (sub_000C35A0 reads it), for clean pictures */
+        static int hide = -1; if (hide < 0) hide = getenv("DS_HIDE_HUD") != 0;
+        if (hide) { MEM8(0x9B494F) = 1; vis = 0; }
+    }
     for (i = 0; i < DS_LINES; i++) {
         if (!ds_line[i]) continue;
         if (strcmp(ds_line_text[i], ds_line_shown[i])) {

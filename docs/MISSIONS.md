@@ -79,8 +79,8 @@ phase without one belongs to the objective before it: Iron Patrol's walk to the 
 two phases and one objective. The menu is the game's own, with its bullets; an objective
 gets its tick when a phase of the next one begins. The prototype's table of texts has no
 objectives for its levels, and its menu showed those of Rogue Squadron's Death Star attack
-instead (it still does in free flight). "Abort mission" in that menu starts the mission
-over.
+instead (it still does in free flight). "Abort mission" in that menu goes back
+to the main menu, on the list of missions (without the main menu, it starts the mission over).
 
 The medal: gold needs the gold time, the gold kills and no craft lost; silver its time and
 kills and one craft lost at most; bronze its time and kills.

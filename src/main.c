@@ -771,6 +771,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     {
         extern void nv2a_pb_set_semaphore_chain(uint32_t, uint32_t);
         nv2a_pb_set_semaphore_chain(0x0048D4D8, 0x30);
+    {
+        /* The main menu, when DS_MENU=1. Before the USB model comes up: the
+         * pad is plugged in when that starts, and the game misses it (no
+         * controls at all) if it only begins minutes later. */
+        extern void ds_menu_boot(void);
+        ds_menu_boot();
+    }
     /* The pad: the title's own USB stack (XDK, linked into the XBE) drives the
      * two host controllers' registers, so the model has to be up before it
      * looks for them. Does nothing unless RECOMP_USB is set. */
@@ -826,6 +833,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         if (c && *c) {
             int cur = 0, n = ds_campaign_menu(labels, contents, envs, 11, &cur), i;
             for (i = 0; i < 5 && n < 16; i++, n++) { labels[n] = fly_labels[i]; contents[n] = fly_contents[i]; envs[n] = "DS_CAMPAIGN=0;DS_MISSION="; }
+            if (n < 16 && getenv("DS_MENU")) { labels[n] = "Main menu"; contents[n] = ""; envs[n] = "DS_MENU=1;DS_MISSION="; n++; }
             xbox_FramebufferWindowSetHostMenu("OPERATION SANDSTORM", "game\\startlvl.txt", labels, contents, n);
             xbox_FramebufferWindowSetHostMenuEnv(envs, cur);
         } else

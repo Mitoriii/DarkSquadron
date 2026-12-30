@@ -425,10 +425,21 @@ static void record_save(int id, int medal, float t)
 
 /* The menu's entries for the missions: label, startlvl.txt contents, and what
  * to set in the environment. Returns how many, and the one being played. */
+static const char *const ride[] = { "TIE Fighter", "TIE Bomber", "AT-ST", "TIE Interceptor", "TIE Advanced", "Shuttle gun port", "Lambda shuttle", "TIE Advanced" };
+/* For the main menu: a mission's name, one-line brief, craft, best medal
+ * (-1 = not completed) and best time. Returns 0 past the last. */
+int ds_campaign_info(int i, const char **name, const char **brief, const char **craft, int *medal, float *t)
+{
+    static int loaded;
+    if (!loaded) { loaded = 1; record_load(); }
+    if (i < 0 || i >= N_MISSIONS) return 0;
+    *name = missions[i].label; *brief = missions[i].brief; *craft = i < (int)(sizeof ride / sizeof ride[0]) ? ride[i] : "";
+    *medal = best[i].done ? best[i].medal : -1; *t = best[i].t;
+    return 1;
+}
 int ds_campaign_menu(const char **labels, const char **contents, const char **envs, int max, int *current)
 {
     static char lab[16][64], env[16][40];
-    static const char *const ride[] = { "TIE Fighter", "TIE Bomber", "AT-ST", "TIE Interceptor", "TIE Advanced", "Shuttle gun port", "Lambda shuttle", "TIE Advanced" };
     static const char *const medal[] = { "done", "BRONZE", "SILVER", "GOLD" };
     const char *e = getenv("DS_MISSION"); int i;
     record_load();
@@ -464,6 +475,20 @@ void ds_campaign_boot(void)
         if (f) { fprintf(f, "%s\n", missions[id].level); fclose(f); }
     } else remove("game\\startlvl.txt");
     fprintf(stderr, "[CAMPAIGN] starting on mission %d, %s\n", id + 1, missions[id].title); fflush(stderr);
+}
+
+/* Back to the main menu (ds_menu.c), on the list of missions when one was
+ * being played. Returns 0 when the game was started without the menu. */
+static int ds_goto_menu(const char *why)
+{
+    char buf[16];
+    if (!getenv("DS_MENU")) return 0;
+    sprintf(buf, "%d", M.id < 0 ? 0 : M.id);
+    SetEnvironmentVariableA("DS_MISSION", buf);
+    SetEnvironmentVariableA("DS_MENU", ds_campaign_on() ? "2" : "1");
+    fprintf(stderr, "[CAMPAIGN] %s: back to the main menu\n", why); fflush(stderr);
+    xbox_FramebufferWindowRestart("", "Main menu");
+    return 1;
 }
 
 static void ds_goto_mission(int id, const char *why)
@@ -667,8 +692,9 @@ int ds_campaign_keep_running(void)
 
 int ds_campaign_level_end(int success)
 {
+    if (!success && MEM8(PAUSE_OPEN) && ds_goto_menu("mission aborted")) return 1;      /* "Abort mission", confirmed in the pause menu */
     if (!ds_campaign_on() || M.id < 0 || M.state == S_OFF) return 0;
-    if (!success && MEM8(PAUSE_OPEN)) {         /* "Abort mission", confirmed in the pause menu: the mission starts over */
+    if (!success && MEM8(PAUSE_OPEN)) {         /* the same without a main menu: the mission starts over */
         ds_goto_mission(M.state == S_WON ? (M.id + 1) % N_MISSIONS : M.id, "mission aborted");
         return 1;
     }
@@ -1452,6 +1478,7 @@ static void frame(void)
         if (now >= M.t_over) {
             int next = M.state == S_WON ? (M.id + 1) % N_MISSIONS : M.id;
             M.t_over = now + 3600.0f;           /* once */
+            if (M.state == S_WON && M.id == N_MISSIONS - 1 && ds_goto_menu("campaign complete")) return;
             ds_goto_mission(next, M.state == S_WON ? "mission complete" : "mission failed");
         }
         return;

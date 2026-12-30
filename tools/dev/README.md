@@ -26,13 +26,14 @@ grep '^\[CAMPAIGN\]' /tmp/ds-out/run1.log
 | `hpwatch.sh TAG MISSION SECS [...]` | Reports every write to the hit points of the player's craft, by code address. |
 | `menu.sh TAG [WAIT] [KEY ...]` | Starts the campaign as the launcher does, opens the F1 menu, presses keys, captures each step. |
 | `pause.sh TAG MISSION WAIT [KEY ...] [NAME=value ...]` | Plays a mission (0 = free flight), opens the game's pause menu with START, presses keys, captures each step. |
+| `title.sh TAG [KEY ...] [NAME=value ...]` | Starts on the main menu, presses keys, captures each step. |
 | `key.c` | The small Windows program `menu.sh` and `pause.sh` use to press a key in the game's window. |
 
 One run at a time: two games in one Wine prefix share its drive cache, the
 campaign writes its level choice into the game folder, and a script that ends
 stops every game started from that folder (a second run started too early
 loses its game in mid-flight: its log just stops, which looks like a freeze and
-is not one). `play.sh`, `menu.sh` and `pause.sh` refuse to start while another test runs.
+is not one). `play.sh`, `menu.sh`, `title.sh` and `pause.sh` refuse to start while another test runs.
 
 ## Switches read by the game
 
@@ -61,6 +62,8 @@ after its three arguments.
 | `DS_TGTLOG=1` | `[TGT]` lines: the targeting computer's state, the header of its picture and the blocks around it. |
 | `DS_TEST_TGT_DAMAGE=<t>` | Damages the header of the targeting computer's picture at game time t (tests the guard in the game's free). |
 | `DS_TGT_MARKS=0`, `DS_TGT_BRIGHT=0`, `DS_TGT_MODE=<n>` | Targeting computer: no marks from the port; the prototype's dark colours; force its mode. |
+| `DS_MENU=1` | The main menu first (2: on the list of missions; 0: no menu, only the saved options). Launch.bat sets 1. |
+| `DS_HIDE_HUD=1` | The game's own "no HUD" switch, and none of the missions' lines: clean pictures. |
 | `RECOMP_GL_STENCIL=0` | No stencil buffer (the targeting computer's screen is grey again). |
 | `RECOMP_GL_SURFDUMP=<w>x<h>` | Writes every 40th use of a surface of that size, sampled as a texture, to `surf_NNN_WxH.bgra`. |
 | `DS_TAIL=<s>` | pause.sh: seconds before the last capture (20). |

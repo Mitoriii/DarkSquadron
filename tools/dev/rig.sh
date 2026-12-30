@@ -22,6 +22,9 @@ DS_SETTINGS="RECOMP_GL=1 RECOMP_PB_EXEC=1 RECOMP_FB_WINDOW=1 RECOMP_WINDOW_SCALE
   DS_GROUND_TEXTURE=1 DS_FAR_GROUND=1 DS_BUILDINGS_ON_GROUND=1 DS_BUILDING_COLLISION=1 DS_RESTART_ON_NEXT_LEVEL=1
   DS_CAMPAIGN_LOG=1"
 
+# DS_SOUND=1 in the environment: with sound (Wine then needs a sound server, or it crashes at the start).
+[ -z "$DS_SOUND" ] || DS_SETTINGS=${DS_SETTINGS/RECOMP_MUTE=1 /}
+
 # A clean environment for the game: nothing of the caller's leaks into a test.
 ds_env() {
     env -i HOME="$HOME" PATH="$PATH" ${WINEPREFIX:+WINEPREFIX="$WINEPREFIX"} ${XDG_RUNTIME_DIR:+XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"} \

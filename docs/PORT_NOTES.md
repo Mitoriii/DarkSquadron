@@ -265,6 +265,28 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
   `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
 - Checked under Wine only. Open: with the software renderer the cone leaves faint copies beside it.
 
+## Main menu
+
+`src/ds_menu.c`. The prototype has no front end that works, so this one is the port's own and runs
+before the game: `main.c` calls `ds_menu_boot()`, which opens the window and waits for a choice.
+- `fb_present.c` offers two hooks: `xbox_fb_premenu` runs on the window's thread before its first
+  picture (and before Direct3D takes the window, so plain GDI can draw in it), and
+  `xbox_fb_premenu_msg` sees the window's messages meanwhile.
+- It must come before `xbox_OhciInit()`. The pad is plugged in when the USB model starts; when the
+  game only began after the menu it had missed that, and had no controls at all.
+- The choice is passed on in environment variables (`DS_CAMPAIGN`, `DS_MISSION`, `RECOMP_GL`) and
+  `game\startlvl.txt`. A program started again for the next mission has `DS_MENU=0`: no menu.
+  `DS_MENU=1` shows it, `DS_MENU=2` shows it on the list of missions ("Abort mission").
+- Text: the game's font, read from the player's `bootData.data` (entry "font": 8 bytes, then zlib).
+  Unpacked: `0xCE`, 0x109 records of 16 bytes, big-endian: page, x0, y0, x1, y1 (16 bits), height
+  above the baseline, ABC widths (8 bits), character code; `0x1200`, the glyphs, 1024 x 256, 8 bits a
+  pixel, swizzled.
+- Pictures and music: the `menu` folder next to the program (`background.png`, `logo.png`,
+  `scene1.png` to `scene8.png`, `music.ogg`), each optional. The repository has the logo and the music,
+  both made for this port. It has no background and no scenes: a plain dark wall is drawn instead, and
+  you can add your own. PNG and Ogg Vorbis are read with stb_image and stb_vorbis (public domain).
+- `tools/dev/title.sh` walks through it; `DS_HIDE_HUD=1` hides the game's display, for pictures.
+
 ## Targeting computer
 
 `ui/uiGameTargetingComputer.cpp`, object `0x9ECBA4`, per player state at `0x9ECC30 + i*0x110`

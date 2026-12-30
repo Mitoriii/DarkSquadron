@@ -1,14 +1,14 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 37, 30 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 38, 30 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
-1. Copy DarkSquadron.exe, Launch.bat and the "campaign" folder into the folder
-   that holds darksquadron_prototype.xbe and the data folder. (If you used the
+1. Copy DarkSquadron.exe, Launch.bat and the "campaign" and "menu" folders
+   into the folder that holds darksquadron_prototype.xbe and the data folder. (If you used the
    installer, it has already put them there.)
 2. Double-click Launch.bat.
    The first launch creates a "game" subfolder (a copy of the game, about 480 MB)
    and puts the campaign's levels in it. The original files are not modified.
-3. Press Enter twice: the campaign starts, on the graphics card.
+3. The main menu opens: START, then a mission.
 
 OPERATION SANDSTORM
 Eight missions flown for the Empire, made from what the prototype contains: its
@@ -48,6 +48,24 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 38
+- Main menu, with the Dark Squadron logo and its own music.
+  START        the eight missions, with the best medal and time of each. The
+               list opens on the first mission not completed yet.
+  FREE FLIGHT  five levels without missions.
+  OPTIONS      graphics card or software renderer, full screen, menu music.
+               They are remembered (game\options.txt).
+  QUIT
+  Keyboard: arrows, Enter, Escape. Gamepad: D-pad or left stick, A, B. The
+  mouse works too.
+- "Abort mission" in the pause menu, and "Main menu" at the end of the F1 list,
+  come back to it. So does the end of the last mission.
+- Launch.bat no longer asks anything. "Launch.bat 3" still starts at mission 3
+  and "Launch.bat F" in free flight, without the menu.
+- The files are in the "menu" folder: background.png, logo.png, music.ogg and
+  scene1.png to scene8.png (the pictures in the middle, shown in turn). Replace
+  any of them with your own; a missing one is simply not used.
 
 New in trial 37
 - The targeting computer works: it is the screen in the middle of the TIE
@@ -105,7 +123,7 @@ New in trial 31
   Death Star mission there ("Destroy all Deflection Towers."): its table of
   texts has no objectives for its own levels. In free flight the menu is left
   as the prototype has it.
-- "Abort mission" in the pause menu starts the mission over. In trial 30 it
+- "Abort mission" in the pause menu starts the mission over (until trial 37). In trial 30 it
   left the game stuck on "Are you sure?" during a mission.
 - The radio line, the clock and the mission title leave the screen while the
   game is paused: they lay across the menu.
@@ -137,13 +155,11 @@ Also new in trial 30
 Changing mission or level in game
 - F1 (or both stick buttons of the gamepad pressed together) opens a menu:
   the eight missions with the medal won, then five levels in free flight (no
-  missions, the prototype as it is).
+  missions, the prototype as it is), then the main menu.
   Up and down arrows or the D-pad, then Enter or A. A digit loads directly.
   F1, Escape or B closes the menu.
 - The game reloads on the chosen mission: the window comes back in the same
   place with a LOADING notice.
-- Launch.bat also asks at each launch: Enter alone carries on with the
-  campaign, a digit starts at that mission, F is free flight.
 
 Keyboard (letters as printed on a QWERTY layout)
 - Fly: W A S D, or numeric pad 8 4 2 6.
@@ -164,8 +180,8 @@ Gamepad
   L3 + R3 = the F1 menu.
 
 Renderer
-- Launch.bat asks for the renderer. Enter alone: the graphics card draws (OpenGL).
-  Type S for the software renderer: very slow, but a reference.
+- OPTIONS in the main menu: the graphics card draws (OpenGL), or the software
+  renderer, very slow, but a reference.
 - The window title shows the frames per second (FPS).
 
 Known problems

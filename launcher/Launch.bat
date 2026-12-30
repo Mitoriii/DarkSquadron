@@ -27,29 +27,17 @@ if exist campaign\lvlPack00.dat (
     copy /y campaign\data.dat.patch game\data\ >nul
   )
 )
-echo.
-echo OPERATION SANDSTORM
-echo   [Enter] play the campaign, from the first mission not completed yet
-echo   1 to 8  start at that mission
-echo   F       free flight, no missions
-echo In game, F1 lists the missions and the free flight levels.
-set CHOICE=
-set /p CHOICE=Your choice: 
+rem The game opens on its main menu. To skip it: "Launch.bat 3" starts at
+rem mission 3, "Launch.bat F" is free flight over the city.
+set DS_MENU=1
 set DS_CAMPAIGN=1
 set DS_MISSION=
-for %%m in (1 2 3 4 5 6 7 8) do if "%CHOICE%"=="%%m" set /a DS_MISSION=%%m-1
-if /i "%CHOICE%"=="F" (
-  set DS_CAMPAIGN=0
-  if exist game\startlvl.txt del game\startlvl.txt
-)
-echo.
-echo Renderer:
-echo   [Enter] graphics card (OpenGL, fast)
-echo   S = software (slow, a reference if the picture looks wrong)
-set RENDERER=
-set /p RENDERER=Your choice: 
+for %%m in (1 2 3 4 5 6 7 8) do if "%~1"=="%%m" set /a DS_MISSION=%%m-1
+if not "%DS_MISSION%"=="" set DS_MENU=0
+if /i "%~1"=="F" set DS_MENU=0
+if /i "%~1"=="F" set DS_CAMPAIGN=0
+if /i "%~1"=="F" if exist game\startlvl.txt del game\startlvl.txt
 set RECOMP_GL=1
-if /i "%RENDERER%"=="S" set RECOMP_GL=
 set RECOMP_PB_EXEC=1
 set RECOMP_FB_WINDOW=1
 set RECOMP_WINDOW_SCALE=2

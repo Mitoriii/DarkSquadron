@@ -29,7 +29,8 @@
   "{G}/src/recomp_manual.c",
   "{G}/src/ds_fixes.c",
   "{G}/src/ds_interp.c",
-  "{G}/src/ds_campaign.c"
+  "{G}/src/ds_campaign.c",
+  "{G}/src/ds_menu.c"
  ],
  "runtime": [
   {
