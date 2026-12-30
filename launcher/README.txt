@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 40, 30 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 41, 30 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" and "menu" folders
@@ -48,6 +48,26 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 41
+- In flight the gamepad is laid out as in Rogue Leader (PlayStation names first):
+  L2 / LT           slow down
+  R2 / RT           speed up
+  L1 or R1 / LB RB  hold, and push the left stick sideways: barrel roll
+  Cross / A         lasers
+  Circle / B        secondary weapon
+  Square / X        cockpit view on, off (a click of the right stick as well)
+  Triangle / Y      cockpit view with the large targeting computer while held
+                    (Lambda shuttle; the TIEs have none, their small screen is
+                    always on in the cockpit)
+  Left stick        fly
+  Right stick       camera, now in the outside view too: it turns around the
+                    craft and goes back behind it when released
+  D-pad up, down    near or far camera in the outside view
+  The AT-ST and the gun port keep the prototype's own buttons.
+  The prototype's layout: add the line "set DS_PAD_LAYOUT=0" to Launch.bat.
+- Targeting computer: green screen, as in Rogue Leader and Rebel Strike. The
+  prototype had no colours for it yet.
 
 New in trial 40
 - Fixed: the game could freeze with its sound still playing, for example after
@@ -175,13 +195,16 @@ Changing mission or level in game
 
 Keyboard (letters as printed on a QWERTY layout)
 - Fly: W A S D, or numeric pad 8 4 2 6.
-- Fire: Z (button A). Missiles or bombs: X (button B). C and V: X and Y.
+- Fire: Z (button A). Missiles or bombs: X (button B). C: cockpit view (button X).
+  V: button Y.
 - Brake: 1 (left trigger). Boost: 3 (right trigger).
-- Right stick: I J K L. D-pad: arrow keys. White and black: Q and E.
+- Camera (right stick): I J K L. D-pad: arrow keys.
+- Barrel roll: Q or E held, with A or D.
 - START: Enter. BACK: Backspace (opens and closes the prototype's debug menu).
 - The game window must be in the foreground.
 
 Gamepad
+- In flight: see "New in trial 41" above.
 - Xbox-type gamepads (XInput: Xbox 360, Xbox One, Xbox Series and compatibles) are
   read directly: sticks, D-pad, A B X Y, triggers, LB = black, RB = white, START,
   BACK (debug menu).

@@ -319,6 +319,22 @@ The selected entry swings between yellow and red (`PULSE_T`, 1.5 s) and its embl
 turns about its upright axis (`SPIN_T`, 1.18 s a turn); `entry()` draws the drop
 shadow (`DROP`, `DROP_A`).
 
+## Gamepad layout and outside camera
+
+What the prototype does with its buttons in flight, tried one by one (`DS_TEST_PRESS`):
+A lasers, B secondary weapon, triggers brake and boost, black + stick a roll on the spot, all
+the way round (about 63 degrees a second), right stick click cockpit view on and off, X cockpit
+view while held, right stick a look around in the cockpit; outside, up
+and down choose the near or the far camera (now on the D-pad). Y, white, the D-pad and the left
+stick click do nothing.
+
+`pad_layout` (`src/ds_fixes.c`, called by `usb_gamepad.c` on every report) lays them out as in
+Rogue Leader. `DS_PAD_LAYOUT=0`: the prototype's own.
+
+The outside camera is the port's: `sub_0003B380` hands the picture's camera its matrix (from
+`camera.cpp`, return address `0x21B273`), and the wrapper turns that copy around the craft with
+the right stick. The game's own camera is not touched, so letting go comes back behind the craft.
+
 ## Targeting computer
 
 `ui/uiGameTargetingComputer.cpp`, object `0x9ECBA4`, per player state at `0x9ECC30 + i*0x110`
@@ -341,6 +357,13 @@ What it shows: the silhouettes of the marked objects that are behind the screen,
   balloons and the X-wings. During a mission `tgt_mark` (ds_campaign.c) gives allies green, enemies
   red and the current objective blue (`DS_TGT_MARKS=0`: off). The colours are at full alpha, with a
   lighter blue, because the prototype's came out nearly black (`DS_TGT_BRIGHT=0`: its own values).
+- The green of Rogue Leader's screen is not in the prototype: `setup()` says "TODO: Initializing
+  palette data!", and the model `CockpitTargetComputer` (staticGame) has three textures, its frame,
+  a bump map and the tube at its back. The port clears the picture to green before the marks are
+  added (`sub_0004A5A0` called from the stencil grab); the shade was measured on pictures of the game.
+  The marks replace the green instead of being added to it (`sub_00022270`, return `0x4D2CA`).
+- X held (Triangle in the port's layout) shows the cockpit with the large screen, the model
+  `CockpitBinoculars`, on craft that have it (seen on the Lambda shuttle). The TIEs do not.
 
 Crash when the picture is freed (player's log, trial 35):
 - The renderer kept the freed picture as a surface to be written back to memory. When a new surface

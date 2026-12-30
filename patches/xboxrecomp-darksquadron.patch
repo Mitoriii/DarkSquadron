@@ -4749,10 +4749,10 @@ index 36739a1..0604005 100644
      /* Counts only, without the report's lock: the thread being reported
       * on may be wedged anywhere, inside that lock included. */
 diff --git a/src/usb/usb_gamepad.c b/src/usb/usb_gamepad.c
-index 1374888..f0fb316 100644
+index 1374888..a72b02b 100644
 --- a/src/usb/usb_gamepad.c
 +++ b/src/usb/usb_gamepad.c
-@@ -803,6 +803,38 @@ static void pad_movie_apply(int pad, uint8_t *out)
+@@ -803,6 +803,48 @@ static void pad_movie_apply(int pad, uint8_t *out)
      }
  }
  
@@ -4788,23 +4788,36 @@ index 1374888..f0fb316 100644
 +        memcpy(out + 2, s_ovr + 2, 18);
 +}
 +
++/* The title's own button layout: called on every report of pad 0 to 3 before
++ * the game sees it, whatever it came from. NULL = the report as it is. */
++void (*xbox_PadLayout)(int pad, uint8_t *report);
++static int pad_layout_apply(int pad, uint8_t *out)
++{
++    if (xbox_PadLayout)
++        xbox_PadLayout(pad, out);
++    return 20;
++}
++
  int usb_gamepad_report(int pad, uint8_t *out, int max)
  {
      XBOX_INPUT_STATE state;
-@@ -859,6 +891,7 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
+@@ -859,7 +901,8 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
          out[2] = synth;
          pad_script_apply(pad, out);
          pad_movie_apply(pad, out);
+-        return 20;
 +        pad_override_apply(pad, out);
-         return 20;
++        return pad_layout_apply(pad, out);
      }
  
-@@ -877,5 +910,6 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
+     g = &state.Gamepad;
+@@ -877,5 +920,6 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
      out[19] = (uint8_t)((g->sThumbRY >> 8) & 0xFF);
      pad_script_apply(pad, out);
      pad_movie_apply(pad, out);
+-    return 20;
 +    pad_override_apply(pad, out);
-     return 20;
++    return pad_layout_apply(pad, out);
  }
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
 index cee70c0..8a415b6 100644

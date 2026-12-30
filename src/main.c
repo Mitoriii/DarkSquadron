@@ -781,6 +781,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* The pad: the title's own USB stack (XDK, linked into the XBE) drives the
      * two host controllers' registers, so the model has to be up before it
      * looks for them. Does nothing unless RECOMP_USB is set. */
+    { extern void ds_pad_init(void); ds_pad_init(); }
     xbox_OhciInit();
     {
         /* The campaign's levels: tools/build_levels.py leaves a rebuilt

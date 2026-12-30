@@ -97,6 +97,16 @@ static int ds_objects(ds_ent_t *e, int max, uint32_t *player)
     return n;
 }
 
+/* The craft player 0 flies, looked up again now and then. */
+uint32_t ds_player_craft(void)
+{
+    static ds_ent_t e[3000]; static int age; uint32_t p;
+    if (--age > 0 && ds_player_body > 0x10000 && (MEM32(ds_player_body + 0x13C) & 0x4000u)) return ds_player_body;
+    age = 30;
+    ds_objects(e, 3000, &p);
+    return p;
+}
+
 int ds_object_type(uint32_t obj, uint32_t *serial)
 {
     uint32_t h = obj > 0x10000 ? ds_handler_of(obj) : 0, d = h ? MEM32(h + 8) : 0;
@@ -509,7 +519,7 @@ void ds_campaign_level(int sublevel, int load_number)
 {
     const char *e; int i, id = -1;
     static const int by_sub[8] = { 0, 2, -1, 3, 4, -1, -1, 5 };    /* the mission a level starts when none is asked for */
-    if (ds_campaign_on() || getenv("DS_TEST_KILL") || getenv("DS_TEST_SERIAL") || getenv("DS_TEST_DIE") || getenv("DS_TEST_OBJECTS") || getenv("DS_TEST_PROBE") || getenv("DS_TEST_SCAN") || getenv("DS_TEST_BOT")) ds_frame_hook = frame;
+    if (ds_campaign_on() || getenv("DS_TEST_KILL") || getenv("DS_TEST_SERIAL") || getenv("DS_TEST_DIE") || getenv("DS_TEST_OBJECTS") || getenv("DS_TEST_PROBE") || getenv("DS_TEST_SCAN") || getenv("DS_TEST_BOT") || getenv("DS_TEST_PRESS")) ds_frame_hook = frame;
     if (!ds_campaign_on()) return;
     ds_kill_hook = on_kill;
     if (load_number > 1) {
@@ -730,6 +740,7 @@ static void probe_tick(float now, uint32_t player);
 static void scan_tick(float now, uint32_t player);
 static void probe_bolts(float now, ds_ent_t *e, int n, uint32_t player);
 static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player);
+static void press_tick(float now, uint32_t player);
 static struct { int type, n; float t0, dt; int done; } tk[16]; static int ntk;
 static struct { unsigned serial; float t; int done; } ts[32]; static int nts;
 static float tdie[16]; static int ntdie, tdie_done;
@@ -783,6 +794,7 @@ static void test_tick(float now)
     if (!setup) { setup = 1; test_setup(); }
     if (getenv("DS_TEST_PROBE")) { if (n < 0) n = ds_objects(e, 3000, &player); probe_tick(now, player); probe_bolts(now, e, n, player); }
     if (getenv("DS_TEST_SCAN")) { if (n < 0) n = ds_objects(e, 3000, &player); scan_tick(now, player); }
+    if (getenv("DS_TEST_PRESS")) { if (n < 0) n = ds_objects(e, 3000, &player); press_tick(now, player); }
     if (getenv("DS_TEST_BOT")) { if (n < 0) n = ds_objects(e, 3000, &player); bot_tick(now, e, n, player); }
     if (tobj > 0 && now >= next_list) {
         unsigned cnt[512] = {0}, inv[512] = {0}, nh = 0;
@@ -927,7 +939,7 @@ static float bot_bomb_h = 150.0f, bot_bomb_d = 450.0f;   /* DS_TEST_BOT_BOMB="he
 static float bot_heading, bot_yaw_max = 0.5f, bot_pitch_max = 0.3f;     /* gun port: where the craft points (radians), how far its guns swing */
 static void phase_targets(int *types, int *nt, int *serials, int *ns, float *px, float *pz, int *reach, int *idle);
 
-static float ground_under(float x, float z)
+float ds_ground_under(float x, float z)
 {
     extern void sub_0002EC20(void);     /* terrain height: ecx = where to put it, stack: x, z */
     uint32_t sp = g_esp, slot, a[2]; float h;
@@ -1009,6 +1021,42 @@ static void turret_tick(float now, ds_ent_t *e, int n, uint32_t player, const in
     }
 }
 
+/* DS_TEST_PRESS="6:rt,8.5:white+left:0.5": at game time 6 the right trigger for
+ * 1 s, at 8.5 white and the left stick to the left for half a second. The log
+ * gets what the craft does ([PRESS] lines, five a second). For a gamepad's
+ * layout: the presses go through it, as from a real pad. */
+static void press_tick(float now, uint32_t player)
+{
+    static const char *const an_name[8] = { "a", "b", "x", "y", "black", "white", "lt", "rt" };
+    static const char *const dg_name[8] = { "du", "dd", "dl", "dr", "start", "back", "l3", "r3" };
+    static float t_log, pp[3], t_pp, spd; const char *s = getenv("DS_TEST_PRESS"); char held[64] = "";
+    unsigned char an[8] = {0}; unsigned dg = 0; int lx = 0, ly = 0, rx = 0, ry = 0, i, k;
+    while (s && *s) {
+        float at = 0, len = 1; char w[64] = "", *q, *t;
+        sscanf(s, "%f:%63[^:,]:%f", &at, w, &len);
+        if (now >= at && now < at + len) {
+            strcpy(held, w);
+            for (q = w; q; q = t) {
+                if ((t = strchr(q, '+')) != 0) *t++ = 0;
+                for (i = 0; i < 8; i++) { if (!strcmp(q, an_name[i])) an[i] = 255; if (!strcmp(q, dg_name[i])) dg |= 1u << i; }
+                if (!strcmp(q, "left")) lx = -32767; if (!strcmp(q, "right")) lx = 32767; if (!strcmp(q, "up")) ly = 32767; if (!strcmp(q, "down")) ly = -32767;
+                if (!strcmp(q, "rleft")) rx = -32767; if (!strcmp(q, "rright")) rx = 32767; if (!strcmp(q, "rup")) ry = 32767; if (!strcmp(q, "rdown")) ry = -32767;
+            }
+        }
+        s = strchr(s, ','); if (s) s++;
+    }
+    xbox_PadOverride(1, dg, an, lx, ly, rx, ry);
+    if (now >= t_log && player) {
+        float p[3], d = 0, Ly = MEMF(player + 0x68), Uy = MEMF(player + 0x74), st = STATS() ? 1 : 0;
+        for (k = 0; k < 3; k++) { p[k] = MEMF(player + 0x88 + 4 * k); d += (p[k] - pp[k]) * (p[k] - pp[k]); pp[k] = p[k]; }
+        if (now > t_pp) spd = sqrtf(d) / (now - t_pp);
+        t_pp = now; t_log = now + 0.2f;
+        fprintf(stderr, "[PRESS] t %.1f %-14s roll %4.0f nose %.2f heading %4.0f speed %3.0f shots %u view %u\n", now, held, atan2f(Ly, Uy) * 57.3f, MEMF(player + 0x80),
+                atan2f(MEMF(player + 0x7C), MEMF(player + 0x84)) * 57.3f, spd, st ? MEM32(STATS() + 4) + MEM32(STATS() + 8) : 0, MEM8(0x9ECC35));
+        fflush(stderr);
+    }
+}
+
 static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
 {
     /* per-object velocity, from one frame to the next */
@@ -1041,7 +1089,7 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
         return;
     }
     for (k = 0; k < 3; k++) { p[k] = MEMF(player + 0x88 + 4 * k); L[k] = MEMF(player + 0x64 + 4 * k); U[k] = MEMF(player + 0x70 + 4 * k); F[k] = MEMF(player + 0x7C + 4 * k); }
-    h = p[1] - ground_under(p[0], p[2]);
+    h = p[1] - ds_ground_under(p[0], p[2]);
     if (dt > 0 && dt < 0.5f) {
         spd = spd * 0.9f + 0.1f * sqrtf((p[0] - pp[0]) * (p[0] - pp[0]) + (p[1] - pp[1]) * (p[1] - pp[1]) + (p[2] - pp[2]) * (p[2] - pp[2])) / dt;
         for (k = 0; k < 3; k++) bv[k] = bv[k] * 0.95f + 0.05f * (p[k] - pp[k]) / dt;

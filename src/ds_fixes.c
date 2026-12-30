@@ -1912,6 +1912,7 @@ void sub_0001AAA0(void)
  * where the bit is set, then copies that surface into the texture. The
  * targeting computer calls it once a frame in cockpit view. */
 extern void sub_0004D180_orig(void);
+static int tgt_green;
 void sub_0004D180(void)
 {
     static int log = -1, first = 1; static unsigned n;
@@ -1921,7 +1922,7 @@ void sub_0004D180(void)
          * screen. Full alpha here, and a lighter blue. DS_TGT_BRIGHT=0: the
          * prototype's values. */
         const char *e = getenv("DS_TGT_BRIGHT"); first = 0;
-        if (!e || atoi(e)) { MEM32(0x5221E0) = 0xFF2828FFu; MEM32(0x5221E4) = 0xFF28FF28u; MEM32(0x5221E8) = 0xFFFFB040u; }
+        if (!e || atoi(e)) { MEM32(0x5221E0) = 0xFF2828FFu; MEM32(0x5221E4) = 0xFF28FF28u; MEM32(0x5221E8) = 0xFFFFB040u; tgt_green = 1; }
     }
     if (log < 0) log = getenv("DS_TGTLOG") ? 1 : 0;
     if (log && (n++ % 120) < 2) {
@@ -2056,4 +2057,123 @@ void sub_00494C62(void)
             MEM32(st) = 0; waiting = 0;
         }
     }
+}
+
+/* ---- the targeting computer's green -------------------------------------------
+ * In Rogue Leader and Rebel Strike the screen is green. The green came from a
+ * colour table, and the prototype has no such table yet ("TODO: ...
+ * Initializing palette data!", uiGameTargetingComputer.cpp), nor a green
+ * picture anywhere on the disc: its screen stays black behind the marks. So
+ * the picture is cleared to green instead of nothing before the marks are
+ * added to it (the call at 0x4D289, in the stencil grab). The colour the
+ * player sees was measured on pictures of Rogue Leader: 26, 65, 6; the screen
+ * shows the picture at half strength, over a nearly black glass. The marks
+ * replace the green instead of being added to it: red stays red. */
+extern void sub_00022270_orig(void);
+void sub_00022270(void)                                         /* blending: ecx operation, edx source factor, stack: target factor, one more */
+{
+    if (MEM32(g_esp) == 0x4D2CA && tgt_green) MEM32(g_esp + 4) = 0;
+    sub_00022270_orig();
+}
+extern void sub_0004A5A0_orig(void);
+void sub_0004A5A0(void)
+{
+    static const unsigned char green[4] = { 42, 117, 0, 255 };        /* red, green, blue, alpha */
+    uint32_t sp = g_esp, ret = MEM32(sp), a[2]; int i;
+    if (ret != 0x4D28E || !tgt_green) { sub_0004A5A0_orig(); return; }
+    g_esp -= 16;
+    for (i = 0; i < 4; i++) MEM8(g_esp + i) = green[i];
+    a[0] = MEM32(sp + 4); a[1] = g_esp;
+    ds_call(sub_0004A5A0_orig, g_ecx, g_edx, 2, a);
+    g_esp = sp + 12;                                            /* ret 8 */
+}
+
+/* ---- the gamepad laid out as in Rogue Leader ----------------------------------
+ * What the prototype does with its buttons in flight (tried one by one):
+ *   A lasers, B secondary weapon, left trigger brake, right trigger boost,
+ *   black + stick: roll on the spot, all the way round,
+ *   right stick click: cockpit view on, off; X: cockpit view while held,
+ *   right stick: look around in the cockpit; outside, up and down choose the
+ *   near or the far camera, for good,
+ *   Y, white, D-pad, left stick click: nothing.
+ * The player's wish: both shoulder buttons roll, X (Square) switches the
+ * cockpit view, Y (Triangle) shows the cockpit and its targeting computer
+ * while held, except in the TIEs, whose computer is always there, and the
+ * right stick turns the camera in the outside view as well: near and far go to
+ * the D-pad there.
+ * DS_PAD_LAYOUT=0: the prototype's own layout. */
+extern void (*xbox_PadLayout)(int pad, uint8_t *report);
+extern uint32_t ds_player_craft(void);
+extern float ds_ground_under(float x, float z);
+static volatile int cam_rx, cam_ry;
+static int craft_flies(void)
+{
+    uint32_t c = MEM32(0x9EB8B4);       /* the crafts of the table at 0x5D7128: fighters, shuttle, Slave I; not the gun port (17), not the walkers */
+    return c <= 16 || c == 18;
+}
+static void pad_layout(int pad, uint8_t *r)
+{
+    uint8_t x, y;
+    if (pad != 0) return;
+    cam_rx = (int16_t)(r[16] | r[17] << 8); cam_ry = (int16_t)(r[18] | r[19] << 8);
+    if (!craft_flies() || MEM8(0x9ED572)) return;               /* the pause menu: buttons as they are */
+    x = r[6]; y = r[7];
+    if (r[9] > r[8]) r[8] = r[9];                               /* white = black: roll */
+    r[9] = 0;
+    if (x > 40) r[2] |= 0x80;                                   /* X = right stick click */
+    r[6] = (MEM32(0x9EB8B4) >= 10 && MEM32(0x9EB8B4) <= 14) ? 0 : y;
+    r[7] = 0;
+    if (!MEM8(0x9ECC35)) {
+        int v = r[2] & 1 ? 32767 : r[2] & 2 ? -32767 : 0;       /* D-pad up: near, down: far */
+        r[16] = r[17] = 0; r[18] = (uint8_t)v; r[19] = (uint8_t)(v >> 8);
+        r[2] &= 0xF0;
+    }
+}
+void ds_pad_init(void)
+{
+    const char *e = getenv("DS_PAD_LAYOUT");
+    if (!e || atoi(e)) xbox_PadLayout = pad_layout;
+}
+
+/* The outside camera. sub_0003B380 gives the picture's camera its matrix (stack:
+ * a copy, 3 rows of 4: axes 0 to 2 in the columns, then the place). With the
+ * right stick off centre the whole is turned about the craft; the game's own
+ * camera knows nothing of it and carries on behind the craft. */
+static void turn(float *v, const float *k, float s, float c)
+{
+    float d = (v[0] * k[0] + v[1] * k[1] + v[2] * k[2]) * (1 - c), x = k[1] * v[2] - k[2] * v[1], y = k[2] * v[0] - k[0] * v[2], z = k[0] * v[1] - k[1] * v[0];
+    v[0] = v[0] * c + x * s + k[0] * d; v[1] = v[1] * c + y * s + k[1] * d; v[2] = v[2] * c + z * s + k[2] * d;
+}
+extern void sub_0003B380_orig(void);
+void sub_0003B380(void)
+{
+    static float yaw, pitch; static unsigned long last;
+    uint32_t ret = MEM32(g_esp), m = MEM32(g_esp + 4), ecx = g_ecx, edx = g_edx, body; int i, k;
+    if (ret == 0x21B273 && xbox_PadLayout && craft_flies()) {
+        unsigned long now = GetTickCount(); float dt = (now - last) * 0.001f, f, wx = cam_rx / 32767.0f, wy = cam_ry / 32767.0f;
+        int cockpit = MEM8(0x9ECC35);
+        if (dt > 0.1f) dt = 0.1f;
+        last = now;
+        wx = wx > 0.2f ? (wx - 0.2f) / 0.8f : wx < -0.2f ? (wx + 0.2f) / 0.8f : 0;
+        wy = wy > 0.2f ? (wy - 0.2f) / 0.8f : wy < -0.2f ? (wy + 0.2f) / 0.8f : 0;
+        if (cockpit || MEM8(0x9ED572)) wx = wy = 0;
+        f = dt * 7; if (f > 1) f = 1;                           /* there in about a third of a second, and back as fast */
+        yaw += (wx * 2.8f - yaw) * f; pitch += (wy * 1.1f - pitch) * f;
+        if (cockpit) yaw = pitch = 0;
+        if ((yaw > 0.004f || yaw < -0.004f || pitch > 0.004f || pitch < -0.004f) && (body = ds_player_craft()) != 0) {
+            float a[4][3], p[3], u[3], r[3], g;
+            for (k = 0; k < 3; k++) p[k] = MEMF(body + 0x88 + 4 * k);
+            for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) a[i][k] = MEMF(m + 4 * i + 16 * k) - (i == 3 ? p[k] : 0);
+            memcpy(u, a[1], sizeof u);
+            for (i = 0; i < 4; i++) turn(a[i], u, sinf(yaw), cosf(yaw));
+            memcpy(r, a[0], sizeof r);
+            for (i = 0; i < 4; i++) turn(a[i], r, sinf(pitch), cosf(pitch));
+            for (k = 0; k < 3; k++) a[3][k] += p[k];
+            g = ds_ground_under(a[3][0], a[3][2]) + 6;          /* never under the ground */
+            if (a[3][1] < g) a[3][1] = g;
+            for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) MEMF(m + 4 * i + 16 * k) = a[i][k];
+        }
+        g_ecx = ecx; g_edx = edx;
+    }
+    sub_0003B380_orig();
 }

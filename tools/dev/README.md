@@ -56,6 +56,8 @@ after its three arguments.
 | `DS_HPLOG=1` | The address of the player's hit points (for `hpwatch.sh`). |
 | `DS_STATLOG=1` | The game's own statistics (shots, hits, kills, lives, time). |
 | `DS_WATCHDOG_SECS=<n>` | The freeze watchdog reports after n seconds without a frame (4 unless set, 20 while the level loads; 0 turns it off): `[WATCHDOG]` lines, one per thread, with its call chain. |
+| `DS_TEST_PRESS="t:buttons:secs,..."` | Scripted presses at game times, for example `6:rt,8.5:white+left:0.5` (names in `press_tick`, ds_campaign.c). They go through the gamepad layout. `[PRESS]` lines tell what the craft does. |
+| `DS_PAD_LAYOUT=0` | The prototype's own button layout. |
 | `DS_SOUND_HOLD=<us>` | Keeps the sound engine's voice lists that much longer and counts the threads that had to wait for them. Needs `DS_SOUND=1`. |
 | `DS_SOUND_RACE=<us>` | Brings back the lost counter change that froze the sound engine, to test the safety net (`docs/PORT_NOTES.md`, "The freeze"). Needs `DS_SOUND=1`. |
 | `DS_RADARLOG=1` | `[RADAR]` lines: the objective given to the radar, the player's place, the radar's state; `[RADARDRAW]` lines from the radar's draw. |
