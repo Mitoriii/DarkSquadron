@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 43, 30 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 44, 30 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" and "menu" folders
@@ -49,6 +49,22 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 44
+- Lambda shuttle: the wings fold up again when you brake. They stay up while
+  L2 / LT is held, which now slows the shuttle down further, and come down when
+  you let go.
+- The AT-ST is laid out as in Rebel Strike (PlayStation names first):
+  R2 / RT           walk forward, faster the further it is held
+  L2 / LT           walk backward (the prototype could only turn round)
+  Left stick        turn and aim (the right stick does the same)
+  L1 or R1 / LB RB  keep the head level while held
+  Cross / A         lasers
+  Circle / B        grenades
+  Square / X        cockpit view while held
+  The view turns while the stick is pushed and stops with it; it used to keep
+  going round. W A S D still walk as before.
+  The prototype's layout: add the line "set DS_PAD_LAYOUT=0" to Launch.bat.
+
 New in trial 43
 - The craft fly at the speeds of Rogue Squadron III: Rebel Strike, which the
   prototype was built on. Trial 42's quarter more top speed is gone.
@@ -78,7 +94,7 @@ New in trial 41
   Right stick       camera, now in the outside view too: it turns around the
                     craft and goes back behind it when released
   D-pad up, down    near or far camera in the outside view
-  The AT-ST and the gun port keep the prototype's own buttons.
+  The gun port keeps the prototype's own buttons. AT-ST: see trial 44.
   The prototype's layout: add the line "set DS_PAD_LAYOUT=0" to Launch.bat.
 - Targeting computer: green screen, as in Rogue Leader and Rebel Strike. The
   prototype had no colours for it yet.
@@ -218,7 +234,7 @@ Keyboard (letters as printed on a QWERTY layout)
 - The game window must be in the foreground.
 
 Gamepad
-- In flight: see "New in trial 41" above.
+- In flight: see "New in trial 41" above. AT-ST: see "New in trial 44".
 - Xbox-type gamepads (XInput: Xbox 360, Xbox One, Xbox Series and compatibles) are
   read directly: sticks, D-pad, A B X Y, triggers, LB = black, RB = white, START,
   BACK (debug menu).

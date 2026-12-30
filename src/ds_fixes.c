@@ -717,7 +717,16 @@ void sub_00145840(void)
     static long n;
     uint32_t t = g_ecx, ret = MEM32(g_esp); float dt = MEMF(g_esp + 4), t0 = MEMF(t + 0x30);
     int log = ds_animlog() && __sync_add_and_fetch(&n, 1) <= 6000 && (t >> 16) == 0x0302;
-    sub_00145840_orig();
+    {   /* the walker's legs, going backward: the same step, the other way */
+        extern uint32_t ds_walk_track(void);
+        int back = t && t == ds_walk_track();
+        sub_00145840_orig();
+        if (back) {
+            float len = MEMF(t + 0xC) - MEMF(t + 8), d = MEMF(t + 0x30) - t0;
+            if (d < 0) d += len;
+            if (len > 0 && d < len) { t0 -= d; if (t0 < MEMF(t + 8)) t0 += len; MEMF(t + 0x30) = t0; }
+        }
+    }
     if (log) {
         fprintf(stderr, "[DS] anim advance: track %08X dt %.4f time %.3f -> %.3f (range %.3f..%.3f, end %.3f, rate %.3f, scale %.3f) pc %04X returns %d from %08X; fader %.3f %.3f %.3f %.3f %.3f %.3f %.3f fn %08X, w84 %.3f wA0 %.3f flags60 %02X\n",
                 t, dt, t0, MEMF(t + 0x30), MEMF(t + 8), MEMF(t + 0xC), MEMF(t + 0x2C), MEMF(t + 0x9C), MEMF(0x54E088), MEM16(t + 0x4C), g_eax & 0xFF, ret, MEMF(t+0x7C), MEMF(t+0x80), MEMF(t+0x84), MEMF(t+0x88), MEMF(t+0x8C), MEMF(t+0x90), MEMF(t+0x94), MEM32(t+0x98), MEMF(t+0x84), MEMF(t+0xA0), MEM8(t+0x60));
@@ -2101,6 +2110,12 @@ void sub_0004A5A0(void)
  * while held, except in the TIEs, whose computer is always there, and the
  * right stick turns the camera in the outside view as well: near and far go to
  * the D-pad there.
+ * The AT-ST is laid out as in Rebel Strike, whose walkers fire with A and walk
+ * with the right trigger, the stick aiming the head. The prototype fires with
+ * the right trigger too, walks with the left stick, to where it points, and
+ * aims with the right one. Here: right trigger forward, left trigger backward
+ * (walk_back below; the prototype can only turn round), either stick aims, a
+ * shoulder button keeps the head level. W A S D still walk as they did.
  * DS_PAD_LAYOUT=0: the prototype's own layout. */
 extern void (*xbox_PadLayout)(int pad, uint8_t *report);
 extern uint32_t ds_player_craft(void);
@@ -2112,10 +2127,42 @@ static int craft_flies(void)
     uint32_t c = MEM32(0x9EB8B4);       /* the crafts of the table at 0x5D7128: fighters, shuttle, Slave I; not the gun port (17), not the walkers */
     return c <= 16 || c == 18;
 }
+#define ATST 26
+static volatile int walk_back;          /* the walker goes backward: left trigger */
+static volatile int walk_aim = 1 << 20;   /* the aiming stick, sideways; out of range: the prototype's own aiming */
+static volatile float walk_mag;         /* how much it still walks: the game eases the stick in and out */
+volatile int ds_pad_direct;             /* the test pilot drives the walker with the prototype's sticks */
+__declspec(dllimport) short __stdcall GetAsyncKeyState(int);
+static int wasd(void)      /* W A S D or keypad 8 4 2 6 held */
+{
+    static const unsigned char k[8] = { 'W', 'A', 'S', 'D', 0x68, 0x64, 0x62, 0x66 }; int i;
+    for (i = 0; i < 8; i++) if (GetAsyncKeyState(k[i]) & 0x8000) return 1;
+    return 0;
+}
+static void put16(uint8_t *p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void pad_walker(uint8_t *r)
+{
+    int lx = (int16_t)(r[12] | r[13] << 8), ly = (int16_t)(r[14] | r[15] << 8), rx = (int16_t)(r[16] | r[17] << 8), ry = (int16_t)(r[18] | r[19] << 8), w;
+    int back = walk_back;
+    walk_back = 0; walk_aim = 1 << 20;
+    if (ds_pad_direct || wasd()) return;
+    if (abs(rx) + abs(ry) < abs(lx) + abs(ly)) { rx = lx; ry = ly; }
+    if (r[8] > 40 || r[9] > 40) ry = 0;
+    r[8] = r[9] = 0;
+    w = r[11] >= r[10] ? r[11] : r[10];
+    walk_back = r[10] > r[11] && r[10] > 25;
+    w = w > 25 ? 9000 + (32767 - 9000) * (w - 25) / 230 : 0;
+    if (walk_back != back && walk_mag > 0.05f) { walk_back = back; w = 0; }     /* comes to a stop before going the other way */
+    r[10] = r[11] = 0;
+    put16(r + 12, 0); put16(r + 14, w);
+    if (!MEM8(0x9ECC35)) { walk_aim = rx; rx = 0; }             /* outside view: walker_aim */
+    put16(r + 16, rx); put16(r + 18, ry);
+}
 static void pad_layout(int pad, uint8_t *r)
 {
     uint8_t x, y;
     if (pad != 0) return;
+    if (MEM32(0x9EB8B4) == ATST && !MEM8(0x9ED572)) pad_walker(r); else walk_back = 0;
     cam_rx = (int16_t)(r[16] | r[17] << 8); cam_ry = (int16_t)(r[18] | r[19] << 8);
     if (!craft_flies() || MEM8(0x9ED572)) return;               /* the pause menu: buttons as they are */
     x = r[6]; y = r[7];
@@ -2157,10 +2204,31 @@ static void turn(float *v, const float *k, float s, float c)
  *  - With a shoulder button held, the roll goes round in ROLL_TIME seconds; the
  *    usual roll speed the rest of the time, for the lean in turns.
  *  - +0x28, how fast the craft comes back to cruise: at least CRUISE_BACK.
- *  - Shuttle: the game folds its wings on the brake trigger, which made it go
- *    faster and left both triggers dead until the wings were down again. The
- *    trigger is kept from the game and brings the cruise speed down instead.
+ *  - Shuttle: the game folds its wings up on the brake trigger, and then flies at
+ *    top speed with both triggers dead, for good. The trigger is kept from the
+ *    game and does here what it was for: wings up and speed down while it is
+ *    held, wings down and back to cruise when it is released (shuttle_wings).
  * DS_CRAFT_FEEL=0: the prototype's own values. */
+/* The wings: an object of class WINGbase at craft + 0x6F0, whose methods are
+ * +0x0C put them down, +0x10 fold them up, +0x1C are they down, +0x20 are they
+ * up (seen in sub_00262EB0). They move only from one end to the other. */
+static void shuttle_wings(uint32_t craft)
+{
+    uint32_t w = MEM32(craft + 0x6F0), v = w ? MEM32(w) : 0; void (*fn)(void); int up = brake_held > 40;
+    if (v < 0x10000 || (fn = recomp_lookup(MEM32(v + (up ? 0x1C : 0x20)))) == 0) return;
+    if (ds_call(fn, w, 0, 0, 0) & 0xFF) {
+        fn = recomp_lookup(MEM32(v + (up ? 0x10 : 0x0C)));
+        if (fn) ds_call(fn, w, 0, 0, 0);
+    }
+}
+/* The shuttle's speed (a thiscall, one argument). With the wings anywhere but
+ * down the game asks for the top speed; the usual rules instead. */
+extern void sub_00261E80_orig(void);
+extern void sub_00255510(void);
+void sub_00261E80(void)
+{
+    if (ds_feel && xbox_PadLayout) sub_00255510(); else sub_00261E80_orig();
+}
 #define ROLL_TIME 3.0f
 #define CRUISE_BACK 50.0f
 static void craft_feel(void)
@@ -2176,6 +2244,7 @@ static void craft_feel(void)
         if (MEMF(c + 0x28) < CRUISE_BACK) MEMF(c + 0x28) = CRUISE_BACK;
         fprintf(stderr, "[DS] craft settings: speed %.0f to %.0f, cruise %.0f, back to cruise at %.0f a second\n", MEMF(c + 0x10), top0, MEMF(c + 0x18), MEMF(c + 0x28));
     }
+    if (MEM32(0x9EB8B4) == SHUTTLE) shuttle_wings(craft);
     if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x18) = idle0 - (idle0 - MEMF(c + 0x10)) * brake_held / 255;
     if (MEMF(c + 0x4C) != roll1) roll0 = MEMF(c + 0x4C);
     m = MEMF(c + 0x60) * MEMF(c + 0x68);
@@ -2217,4 +2286,43 @@ void sub_0003B380(void)
         g_ecx = ecx; g_edx = edx;
     }
     sub_0003B380_orig();
+}
+
+/* The AT-ST walking backward. sub_0022FE80 turns the left stick into where to
+ * walk; just after it, sub_0027CDA0 makes the wanted speed from how far the
+ * stick is pushed (stick object at craft + 0x7A4, +0x20) and takes a negative
+ * one as it should: same heading, the other way. The stick is read again every
+ * frame. The legs: ds_walk_track, used by sub_00145840. */
+/* Aiming sideways, outside view. The prototype moves the reticle with the stick
+ * and leaves it there, and the view turns for as long as the reticle is off
+ * centre, faster the further it is (sub_0027A890; reticle at craft + 0xB70, -1
+ * to 1): once to the side, the walker went round and round. Here the reticle
+ * follows the stick and comes back with it. */
+#define AIM_SIDE 0.7f
+static void walker_aim(uint32_t craft)
+{
+    static unsigned long last; unsigned long now = GetTickCount(); float dt = (now - last) * 0.001f, a = walk_aim / 32767.0f, x = MEMF(craft + 0xB70), f;
+    last = now;
+    if (walk_aim >= 1 << 20) return;
+    if (dt > 0.1f) dt = 0.1f;
+    a = a > 0.2f ? (a - 0.2f) / 0.8f : a < -0.2f ? (a + 0.2f) / 0.8f : 0;
+    f = dt * 6; if (f > 1) f = 1;
+    MEMF(craft + 0xB70) = x + (a * AIM_SIDE - x) * f;
+}
+extern void sub_0022FE80_orig(void);
+void sub_0022FE80(void)
+{
+    uint32_t pm = MEM32(0x9EB95C), craft = pm > 0x10000 ? MEM32(pm + 0x18) : 0, st = craft > 0x10000 ? MEM32(craft + 0x7A4) : 0;
+    int mine = MEM32(g_esp) == 0x27CE30 && MEM32(0x9EB8B4) == ATST && st > 0x10000 && MEM32(craft + 0x7AC) == g_ecx;
+    sub_0022FE80_orig();
+    if (mine) walker_aim(craft);
+    if (mine) walk_mag = fabsf(MEMF(st + 0x20));
+    if (mine && walk_back && MEMF(st + 0x20) > 0) MEMF(st + 0x20) = -MEMF(st + 0x20);
+}
+uint32_t ds_walk_track(void)            /* the walking animation, while it must run backward */
+{
+    uint32_t pm = MEM32(0x9EB95C), craft = pm > 0x10000 ? MEM32(pm + 0x18) : 0, p;
+    if (!walk_back || craft < 0x10000 || MEM32(0x9EB8B4) != ATST || MEM32(craft + 0xAD8) != 1) return 0;
+    p = MEM32(craft + 0xA38);
+    return p ? MEM32(p + 8) : 0;
 }

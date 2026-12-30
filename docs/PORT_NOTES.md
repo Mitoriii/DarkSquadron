@@ -335,6 +335,23 @@ The outside camera is the port's: `sub_0003B380` hands the picture's camera its 
 `camera.cpp`, return address `0x21B273`), and the wrapper turns that copy around the craft with
 the right stick. The game's own camera is not touched, so letting go comes back behind the craft.
 
+## The AT-ST's controls
+
+The prototype walks with the left stick, to where it points as seen by the camera, aims with the
+right one and fires with A or the right trigger. `pad_walker` (`src/ds_fixes.c`) lays the pad out as
+in Rebel Strike: triggers walk, the stick aims. Rebel Strike's `main.dol` has no code for the player's
+walkers (it is loaded from elsewhere), so its layout comes from a published guide of the game; there
+the left trigger holds the head level. Here it walks backward and the shoulder buttons do that.
+
+- Backward: the game's code takes a negative speed (`sub_0027CDA0`), only nothing asks for one. The
+  stick's length (craft + `0x7A4`, `+0x20`) is made negative after `sub_0022FE80`, and the walking
+  animation is stepped the other way in `sub_00145840`. The walker stops before it changes way.
+- Aiming: the view turns for as long as the reticle (craft + `0xB70`, -1 to 1) is off centre
+  (`sub_0027A890`), and nothing brought it back. `walker_aim` ties it to the stick, up to `AIM_SIDE`
+  (0.7: 65 degrees a second; 0.5: 28).
+- W A S D and the test pilot keep the prototype's sticks. Leaving the cockpit view turns the walker
+  back to where the outside camera was looking, as in the prototype.
+
 ## Speed and roll
 
 A craft's settings (`playerConfig.cpp`, read by `sub_00231600`) hang at craft + `0x5BC`, the craft
@@ -349,14 +366,22 @@ handled in `sub_00255510`; real speed at `MEM32(craft + 0x28) + 0xA0`.
   speed stayed for good, so that the trigger seemed dead from then on.
 - return to cruise at 50 units a second each second or faster (the shuttle's own 15 took six seconds).
 - with a shoulder button held, a full roll takes 3 seconds (it took 5.7).
-- shuttle: the brake trigger folded the wings, which sped it up and left both triggers dead. The
-  trigger is kept from the game and lowers the cruise speed instead.
+- shuttle: the brake trigger folds the wings up, and in the prototype the craft then flies at top
+  speed (`sub_00261E80`) with both triggers dead, for good. The trigger is kept from the game:
+  `shuttle_wings` folds them up while it is held and puts them down on release, through the wing
+  object at craft + `0x6F0` (class `WINGbase`; methods `+0x0C` down, `+0x10` up, `+0x1C` is down,
+  `+0x20` is up), and the usual speed rules (`sub_00255510`) apply throughout. Measured: 128, 53
+  with the brake, 128 again in under two seconds.
 
 The speeds themselves are Rebel Strike's. Its shared data (`staticGame/globalRegistry` in `data.dat`)
 holds named settings for four vehicles, sections `pl<name>`, read by this same code. The
 snowspeeder's and the speeder bike's speeds and accelerations there are the constants built into
 the prototype; the land speeder was tuned later (27, 84, 165 against 27, 54, 81). The TIEs and the
 shuttle are not among the four: in Rebel Strike too their values are built into the program.
+Read from that program (`main.dol`, one constructor per craft), they are the prototype's too: TIE Fighter
+79 / 118.5 / 158, TIE Advanced 79 / 138 / 197, shuttle 53 / 71 / 118.5 (slowest, cruise, top), with the same
+acceleration and turn rates. No player settings were found there for the TIE Interceptor and the TIE Bomber,
+which therefore keep the prototype's own values.
 Lowest, cruise and top speed, units a second: TIE 79, 118, 158; Interceptor 79, 147, 276; Bomber
 and Advanced 79, 138, 197; shuttle 53, 71, 118 (times 1.8 with its wings down).
 

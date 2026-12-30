@@ -931,6 +931,7 @@ static void probe_tick(float now, uint32_t player)
  * The craft's body (the object flagged 0x4000) carries its axes: left at
  * +0x64, up at +0x70, forward at +0x7C, position at +0x88. Stick right turns
  * right, stick up (positive) pushes the nose down, A fires. */
+extern volatile int ds_pad_direct;       /* ds_fixes.c */
 extern uint32_t ds_atst;               /* the AT-ST the player walks, 0 = none (ds_fixes.c) */
 static int bot_types[16], bot_nt, bot_serials[32], bot_ns, bot_mission, bot_setup;
 static float bot_speed = 900.0f;        /* a laser bolt, units a second (DS_TEST_BOT_BOLT) */
@@ -1074,6 +1075,7 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
     float px = 0, pz = 0, p[3], L[3], U[3], F[3], q[3], d[3], dist = 0, bs = 1e30f, xl, yu, zf, ax = 0, ay = 0, h, dt;
     unsigned char an[8] = {0}; int lx = 0, ly = 0;
     uint32_t pm = MEM32(0x9EB95C), P = pm > 0x10000 ? MEM32(pm + 0x18) : 0;
+    ds_pad_direct = 1;
     if (!bot_setup) {
         const char *s = getenv("DS_TEST_BOT"), *b = getenv("DS_TEST_BOT_BOLT");
         bot_setup = 1;
