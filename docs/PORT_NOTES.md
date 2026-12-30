@@ -347,10 +347,18 @@ handled in `sub_00255510`; real speed at `MEM32(craft + 0x28) + 0xA0`.
 
 - byte `+0x34` makes a craft come back to cruise after a boost. It was off: one pull and the top
   speed stayed for good, so that the trigger seemed dead from then on.
-- top speed 1.25 times higher (TIEs 197 to 247 units a second), return to cruise in about a second.
+- return to cruise at 50 units a second each second or faster (the shuttle's own 15 took six seconds).
 - with a shoulder button held, a full roll takes 3 seconds (it took 5.7).
 - shuttle: the brake trigger folded the wings, which sped it up and left both triggers dead. The
   trigger is kept from the game and lowers the cruise speed instead.
+
+The speeds themselves are Rebel Strike's. Its shared data (`staticGame/globalRegistry` in `data.dat`)
+holds named settings for four vehicles, sections `pl<name>`, read by this same code. The
+snowspeeder's and the speeder bike's speeds and accelerations there are the constants built into
+the prototype; the land speeder was tuned later (27, 84, 165 against 27, 54, 81). The TIEs and the
+shuttle are not among the four: in Rebel Strike too their values are built into the program.
+Lowest, cruise and top speed, units a second: TIE 79, 118, 158; Interceptor 79, 147, 276; Bomber
+and Advanced 79, 138, 197; shuttle 53, 71, 118 (times 1.8 with its wings down).
 
 DualShock 4 triggers: the joystick interface has two axes for them, U and V, and which is whose is
 not the same everywhere. Read the wrong way round, a trigger held down counted as 40 of 255.

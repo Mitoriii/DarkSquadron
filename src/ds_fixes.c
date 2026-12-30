@@ -2153,7 +2153,7 @@ static void turn(float *v, const float *k, float s, float c)
  * +0x60 and +0x68 what the roll speed is multiplied by.
  *  - The switch at +0x34 was off: one pull of the boost and the craft kept its
  *    top speed for good, so that the trigger seemed to do nothing afterwards.
- *  - Top speed a quarter higher, so that the boost is felt.
+ *  - Speeds are the prototype's, which are Rebel Strike's (docs/PORT_NOTES.md).
  *  - With a shoulder button held, the roll goes round in ROLL_TIME seconds; the
  *    usual roll speed the rest of the time, for the lean in turns.
  *  - +0x28, how fast the craft comes back to cruise: at least CRUISE_BACK.
@@ -2162,7 +2162,7 @@ static void turn(float *v, const float *k, float s, float c)
  *    trigger is kept from the game and brings the cruise speed down instead.
  * DS_CRAFT_FEEL=0: the prototype's own values. */
 #define ROLL_TIME 3.0f
-#define CRUISE_BACK 110.0f
+#define CRUISE_BACK 50.0f
 static void craft_feel(void)
 {
     static uint32_t cfg; static float top0, top1, roll0, roll1, idle0; static int on = -1;
@@ -2171,11 +2171,10 @@ static void craft_feel(void)
     if (!on || c < 0x10000) return;
     if (c != cfg && MEM8(c + 0x34)) { cfg = c; top1 = MEMF(c + 0x14); idle0 = MEMF(c + 0x18); roll1 = -1; }     /* done before */
     if (c != cfg || MEMF(c + 0x14) != top1) {                   /* a new craft, or its settings read again */
-        cfg = c; top0 = MEMF(c + 0x14); top1 = top0 * 1.25f; roll1 = -1;
-        MEMF(c + 0x14) = top1; MEM8(c + 0x34) = 1; idle0 = MEMF(c + 0x18);
+        cfg = c; top0 = MEMF(c + 0x14); top1 = top0; roll1 = -1;
+        MEM8(c + 0x34) = 1; idle0 = MEMF(c + 0x18);
         if (MEMF(c + 0x28) < CRUISE_BACK) MEMF(c + 0x28) = CRUISE_BACK;
-        if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x10) = idle0 * 0.57f;     /* the TIEs' own ratio; it was 0.74 */
-        fprintf(stderr, "[DS] craft settings: speed %.0f to %.0f, cruise %.0f, top now %.0f\n", MEMF(c + 0x10), top0, MEMF(c + 0x18), top1);
+        fprintf(stderr, "[DS] craft settings: speed %.0f to %.0f, cruise %.0f, back to cruise at %.0f a second\n", MEMF(c + 0x10), top0, MEMF(c + 0x18), MEMF(c + 0x28));
     }
     if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x18) = idle0 - (idle0 - MEMF(c + 0x10)) * brake_held / 255;
     if (MEMF(c + 0x4C) != roll1) roll0 = MEMF(c + 0x4C);

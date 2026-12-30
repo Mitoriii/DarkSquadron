@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 42, 30 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 43, 30 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign" and "menu" folders
@@ -49,10 +49,14 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 43
+- The craft fly at the speeds of Rogue Squadron III: Rebel Strike, which the
+  prototype was built on. Trial 42's quarter more top speed is gone.
+
 New in trial 42
 - Boost and brake can be felt. After one pull of R2 / RT the craft used to keep
   its top speed for good, so that the trigger did nothing more; it now comes
-  back to its normal speed when you let go. The top speed is a quarter higher.
+  back to its normal speed when you let go.
 - DualShock 4: L2 and R2 held down could be read as barely touched. Fixed.
 - A full barrel roll takes 3 seconds instead of nearly 6.
 - Lambda shuttle: L2 / LT brakes. It used to fold the wings, which made the
