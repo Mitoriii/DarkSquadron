@@ -335,6 +335,27 @@ The outside camera is the port's: `sub_0003B380` hands the picture's camera its 
 `camera.cpp`, return address `0x21B273`), and the wrapper turns that copy around the craft with
 the right stick. The game's own camera is not touched, so letting go comes back behind the craft.
 
+## Speed and roll
+
+A craft's settings (`playerConfig.cpp`, read by `sub_00231600`) hang at craft + `0x5BC`, the craft
+being `MEM32(MEM32(0x9EB95C) + 0x18)`: `+0x10` lowest, `+0x14` top, `+0x18` cruise speed, `+0x20`
+to `+0x30` accelerations, `+0x4C` roll speed, multiplied by `+0x60`, `+0x64`, `+0x68` agilities.
+Wanted speed at craft + `0x41C`, its scale at `+0x420` (1.8 for the shuttle, wings down), both
+handled in `sub_00255510`; real speed at `MEM32(craft + 0x28) + 0xA0`.
+
+`craft_feel` (`src/ds_fixes.c`) changes them, `DS_CRAFT_FEEL=0` leaves them alone:
+
+- byte `+0x34` makes a craft come back to cruise after a boost. It was off: one pull and the top
+  speed stayed for good, so that the trigger seemed dead from then on.
+- top speed 1.25 times higher (TIEs 197 to 247 units a second), return to cruise in about a second.
+- with a shoulder button held, a full roll takes 3 seconds (it took 5.7).
+- shuttle: the brake trigger folded the wings, which sped it up and left both triggers dead. The
+  trigger is kept from the game and lowers the cruise speed instead.
+
+DualShock 4 triggers: the joystick interface has two axes for them, U and V, and which is whose is
+not the same everywhere. Read the wrong way round, a trigger held down counted as 40 of 255.
+`xinput_device.c` takes the axis that moved and writes one line per trigger in the log.
+
 ## Targeting computer
 
 `ui/uiGameTargetingComputer.cpp`, object `0x9ECBA4`, per player state at `0x9ECC30 + i*0x110`

@@ -2105,7 +2105,8 @@ void sub_0004A5A0(void)
 extern void (*xbox_PadLayout)(int pad, uint8_t *report);
 extern uint32_t ds_player_craft(void);
 extern float ds_ground_under(float x, float z);
-static volatile int cam_rx, cam_ry;
+static volatile int cam_rx, cam_ry; static volatile int roll_held, brake_held; static int ds_feel = 1;
+#define SHUTTLE 16
 static int craft_flies(void)
 {
     uint32_t c = MEM32(0x9EB8B4);       /* the crafts of the table at 0x5D7128: fighters, shuttle, Slave I; not the gun port (17), not the walkers */
@@ -2119,7 +2120,9 @@ static void pad_layout(int pad, uint8_t *r)
     if (!craft_flies() || MEM8(0x9ED572)) return;               /* the pause menu: buttons as they are */
     x = r[6]; y = r[7];
     if (r[9] > r[8]) r[8] = r[9];                               /* white = black: roll */
-    r[9] = 0;
+    r[9] = 0; roll_held = r[8] > 40;
+    brake_held = r[10];
+    if (MEM32(0x9EB8B4) == SHUTTLE && ds_feel) r[10] = 0;       /* its brake is craft_feel's */
     if (x > 40) r[2] |= 0x80;                                   /* X = right stick click */
     r[6] = (MEM32(0x9EB8B4) >= 10 && MEM32(0x9EB8B4) <= 14) ? 0 : y;
     r[7] = 0;
@@ -2144,6 +2147,44 @@ static void turn(float *v, const float *k, float s, float c)
     float d = (v[0] * k[0] + v[1] * k[1] + v[2] * k[2]) * (1 - c), x = k[1] * v[2] - k[2] * v[1], y = k[2] * v[0] - k[0] * v[2], z = k[0] * v[1] - k[1] * v[0];
     v[0] = v[0] * c + x * s + k[0] * d; v[1] = v[1] * c + y * s + k[1] * d; v[2] = v[2] * c + z * s + k[2] * d;
 }
+
+/* The craft's settings (playerConfig.cpp; pointer at craft + 0x5BC): +0x14 top
+ * speed, +0x18 cruise, +0x34 "slow down to cruise again", +0x4C roll speed,
+ * +0x60 and +0x68 what the roll speed is multiplied by.
+ *  - The switch at +0x34 was off: one pull of the boost and the craft kept its
+ *    top speed for good, so that the trigger seemed to do nothing afterwards.
+ *  - Top speed a quarter higher, so that the boost is felt.
+ *  - With a shoulder button held, the roll goes round in ROLL_TIME seconds; the
+ *    usual roll speed the rest of the time, for the lean in turns.
+ *  - +0x28, how fast the craft comes back to cruise: at least CRUISE_BACK.
+ *  - Shuttle: the game folds its wings on the brake trigger, which made it go
+ *    faster and left both triggers dead until the wings were down again. The
+ *    trigger is kept from the game and brings the cruise speed down instead.
+ * DS_CRAFT_FEEL=0: the prototype's own values. */
+#define ROLL_TIME 3.0f
+#define CRUISE_BACK 110.0f
+static void craft_feel(void)
+{
+    static uint32_t cfg; static float top0, top1, roll0, roll1, idle0; static int on = -1;
+    uint32_t pm = MEM32(0x9EB95C), craft = pm > 0x10000 ? MEM32(pm + 0x18) : 0, c = craft > 0x10000 ? MEM32(craft + 0x5BC) : 0; float m;
+    if (on < 0) { const char *e = getenv("DS_CRAFT_FEEL"); on = ds_feel = !e || atoi(e); }
+    if (!on || c < 0x10000) return;
+    if (c != cfg && MEM8(c + 0x34)) { cfg = c; top1 = MEMF(c + 0x14); idle0 = MEMF(c + 0x18); roll1 = -1; }     /* done before */
+    if (c != cfg || MEMF(c + 0x14) != top1) {                   /* a new craft, or its settings read again */
+        cfg = c; top0 = MEMF(c + 0x14); top1 = top0 * 1.25f; roll1 = -1;
+        MEMF(c + 0x14) = top1; MEM8(c + 0x34) = 1; idle0 = MEMF(c + 0x18);
+        if (MEMF(c + 0x28) < CRUISE_BACK) MEMF(c + 0x28) = CRUISE_BACK;
+        if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x10) = idle0 * 0.57f;     /* the TIEs' own ratio; it was 0.74 */
+        fprintf(stderr, "[DS] craft settings: speed %.0f to %.0f, cruise %.0f, top now %.0f\n", MEMF(c + 0x10), top0, MEMF(c + 0x18), top1);
+    }
+    if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x18) = idle0 - (idle0 - MEMF(c + 0x10)) * brake_held / 255;
+    if (MEMF(c + 0x4C) != roll1) roll0 = MEMF(c + 0x4C);
+    m = MEMF(c + 0x60) * MEMF(c + 0x68);
+    if (MEMF(c + 0x64) > 0.1f && MEMF(craft + 0x424) > 0.1f) m *= MEMF(craft + 0x424) / MEMF(c + 0x64);    /* agility now, against the setting: lower with the shuttle's wings down */
+    roll1 = roll_held && m > 0.1f && roll0 > 0 ? 366 / ROLL_TIME / m : roll0;
+    if (roll1 < roll0) roll1 = roll0;
+    MEMF(c + 0x4C) = roll1;
+}
 extern void sub_0003B380_orig(void);
 void sub_0003B380(void)
 {
@@ -2160,6 +2201,7 @@ void sub_0003B380(void)
         f = dt * 7; if (f > 1) f = 1;                           /* there in about a third of a second, and back as fast */
         yaw += (wx * 2.8f - yaw) * f; pitch += (wy * 1.1f - pitch) * f;
         if (cockpit) yaw = pitch = 0;
+        craft_feel();
         if ((yaw > 0.004f || yaw < -0.004f || pitch > 0.004f || pitch < -0.004f) && (body = ds_player_craft()) != 0) {
             float a[4][3], p[3], u[3], r[3], g;
             for (k = 0; k < 3; k++) p[k] = MEMF(body + 0x88 + 4 * k);

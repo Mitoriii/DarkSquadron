@@ -1045,14 +1045,22 @@ static void press_tick(float now, uint32_t player)
         }
         s = strchr(s, ','); if (s) s++;
     }
+    if (getenv("DS_TEST_LEVEL")) for (i = 0; i < 8; i++) if (an[i]) an[i] = (unsigned char)atoi(getenv("DS_TEST_LEVEL"));   /* how far the buttons are held, of 255 */
     xbox_PadOverride(1, dg, an, lx, ly, rx, ry);
+    {   /* DS_TEST_CFG="hexoffset=value,...": the craft's settings, shown once, changed on trial */
+        static int shown; uint32_t pm = MEM32(0x9EB95C), P = pm > 0x10000 ? MEM32(pm + 0x18) : 0, c = P > 0x10000 ? MEM32(P + 0x5BC) : 0; const char *v = getenv("DS_TEST_CFG");
+        if (v && c > 0x10000) {
+            if (!shown) { shown = 1; fprintf(stderr, "[CFG] craft %08X vtable %08X settings %08X vtable %08X boost %g", P, MEM32(P), c, MEM32(c), MEMF(P + 0x420)); for (i = 0x10; i < 0x120; i += 4) fprintf(stderr, " %X:%g", i, MEMF(c + i)); fprintf(stderr, "\n"); }
+            while (v && *v) { unsigned o; float f; if (sscanf(v, "%x=%f", &o, &f) == 2) MEMF(c + o) = f; v = strchr(v, ','); if (v) v++; }
+        }
+    }
     if (now >= t_log && player) {
-        float p[3], d = 0, Ly = MEMF(player + 0x68), Uy = MEMF(player + 0x74), st = STATS() ? 1 : 0;
+        uint32_t pm = MEM32(0x9EB95C), pc = pm > 0x10000 ? MEM32(pm + 0x18) : 0; float p[3], d = 0, Ly = MEMF(player + 0x68), Uy = MEMF(player + 0x74), st = STATS() ? 1 : 0;
         for (k = 0; k < 3; k++) { p[k] = MEMF(player + 0x88 + 4 * k); d += (p[k] - pp[k]) * (p[k] - pp[k]); pp[k] = p[k]; }
         if (now > t_pp) spd = sqrtf(d) / (now - t_pp);
         t_pp = now; t_log = now + 0.2f;
-        fprintf(stderr, "[PRESS] t %.1f %-14s roll %4.0f nose %.2f heading %4.0f speed %3.0f shots %u view %u\n", now, held, atan2f(Ly, Uy) * 57.3f, MEMF(player + 0x80),
-                atan2f(MEMF(player + 0x7C), MEMF(player + 0x84)) * 57.3f, spd, st ? MEM32(STATS() + 4) + MEM32(STATS() + 8) : 0, MEM8(0x9ECC35));
+        fprintf(stderr, "[PRESS] t %.1f %-14s roll %4.0f nose %.2f heading %4.0f speed %3.0f shots %u view %u wanted %.0f scale %.2f\n", now, held, atan2f(Ly, Uy) * 57.3f, MEMF(player + 0x80),
+                atan2f(MEMF(player + 0x7C), MEMF(player + 0x84)) * 57.3f, spd, st ? MEM32(STATS() + 4) + MEM32(STATS() + 8) : 0, MEM8(0x9ECC35), pc ? MEMF(pc + 0x41C) : 0, pc ? MEMF(pc + 0x420) : 0);
         fflush(stderr);
     }
 }
