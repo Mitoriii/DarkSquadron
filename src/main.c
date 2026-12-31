@@ -809,7 +809,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         }
     }
     {
-        extern void ds_campaign_boot(void);
+        extern void ds_campaign_boot(void), ds_gameover_boot(void);
+        ds_gameover_boot();
         ds_campaign_boot();
     }
     ds_watchdog_start();

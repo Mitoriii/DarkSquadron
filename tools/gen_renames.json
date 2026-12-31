@@ -116,7 +116,10 @@
   "sub_002EC030"
  ],
  "recomp_0108.c": [
-  "sub_003B9ED0"
+  "sub_003B9ED0",
+  "sub_003A5F80",
+  "sub_003B2AE0",
+  "sub_003B3F80"
  ],
  "recomp_0109.c": [
   "sub_003BFA40",

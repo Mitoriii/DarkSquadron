@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 50, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 51, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -20,13 +20,14 @@ the radio (the two lines of text above "Prestige") and listed in the pause menu
 (START), a result screen in the style of the Rogue Squadron games (time, enemies
 destroyed, accuracy, lives lost) and a medal: bronze, silver or gold, on time,
 kills and craft lost.
-You have three craft per mission. Lose all three, or miss a time limit, and the
-mission starts again. A completed mission leads to the next one.
+You have three craft per mission. Lose all three, or miss a time limit, and it
+is Game Over: the mission starts again. A completed mission leads to the next one.
 The best medal of each mission is kept in game\campaign.txt.
 
  1 First Strike     TIE Fighter, the city. Destroy the four sensor balloons
                     (their guns shoot back), shoot down four X-wings, then
-                    stop three corvettes and their escort (4 minutes).
+                    stop three corvettes before one is out of reach
+                    (the clock shows how long the first still needs).
  2 Hammer Fall      TIE Bomber. Bomb the five turbolasers east of the city: fly
                     level over them and release with B. Then three X-wings,
                     and two armed balloons to bring down within 3 minutes.
@@ -50,6 +51,19 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 51
+- First Strike: the X-wings no longer hunt you. They stay above the city, fly after
+  the other TIEs and fire at them, never at you.
+- First Strike: the corvettes climb a third faster. As soon as one of them is high
+  enough in the sky, the mission is lost. The clock counts down to that moment.
+- Game Over: a lost mission now ends on the prototype's own Game Over screen, with
+  its music. It was still in the program, but nothing led to it any more. The
+  mission starts again after it. All eight missions have it.
+- First Strike has a combat area, wide enough for the city, the start and the whole
+  climb of the corvettes. Fly out of it and a cutscene shows your TIE turning back.
+  The prototype had this cutscene too, never switched on.
+- First Strike: the X-wings' cutscene and the closing one keep only their second shot.
 
 New in trial 50
 - The TIEs turn half as fast again and pitch a third faster, and lean into a turn

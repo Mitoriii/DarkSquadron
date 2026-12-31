@@ -2234,8 +2234,8 @@ static void pad_layout(int pad, uint8_t *r)
 void ds_pad_init(void)
 {
     const char *e = getenv("DS_PAD_LAYOUT");
-    extern int ds_bridge_on;            /* nothing flies there: the pad as it is */
-    if ((!e || atoi(e)) && !ds_bridge_on) xbox_PadLayout = pad_layout;
+    extern int ds_bridge_on, ds_gameover_on;    /* nothing flies there: the pad as it is */
+    if ((!e || atoi(e)) && !ds_bridge_on && !ds_gameover_on) xbox_PadLayout = pad_layout;
 }
 
 /* The outside camera. sub_0003B380 gives the picture's camera its matrix (stack:

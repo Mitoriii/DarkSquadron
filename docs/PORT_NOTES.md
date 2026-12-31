@@ -536,6 +536,23 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - `src/ds_voice.c`, `tune_*`: one thread mixes `music\mission-<n>.ogg` and `music\pause.ogg`. The
   menu is open while the byte at 0x9ED571 is not 0. `DS_MUSIC_VOLUME` (0.62), `DS_MUSICLOG=1`.
 - The music itself is not in this repository: put your own files in `launcher/music`.
+- Trial 51: nothing hunts the player in First Strike. `hunters_tick()` is gone; `patrol_tick()` flies the
+  X-wings itself (place and matrix written every frame, 78 units a second, 36 degrees a second at most)
+  within 1050 units of the city's centre, each towards a wingman (type 138), whose id it writes in +0x3A0.
+  The game still does the firing.
+- Trial 51: the convoy is lost when a corvette passes y 1150 (`convoy_left()`, `DS_ORBIT=y` to try another).
+
+## Combat area and Game Over (trial 51)
+
+- The player manager ([0x9EB95C]) holds two boxes: inner, least +0x410C and most +0x4118; outer, +0x4124
+  and +0x4130 (x, y, z). `sub_002A8F60` sets them; the levels leave them at 99999. Crossing the outer one
+  sideways plays the prototype's cutscene of the craft turning back (`craftTurnback`, `sub_002AA040`), and
+  the inner one's top is a soft ceiling. `zone_tick()` fills them; `DS_ZONE="x0,z0,x1,z1,top"`.
+- `frontend_lvl/01`, the menus of an earlier game, still loads and runs from the prototype's own data
+  (`frontend:1` in startlvl.txt). `sub_003A5F80` changes its state (ecx = the front end, (state, how));
+  state 0x2B is "game over": title, music `mus_game_over`, then 0x2A, the figures of a mission.
+  `src/ds_gameover.c` starts it in a process of its own (`DS_GAMEOVER=1`), sends its first change of state
+  to 0x2B and starts the mission again when 0x2A comes.
 
 ## Cutscenes (trial 46)
 
@@ -544,7 +561,8 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   The program also keeps cutscene commands of the engine, with a note "TODO: skipping all cutscenes".
   The shots here are new and follow the trailer cameras' style.
 - `src/ds_campaign.c`, `cut_*`: 2.2 s after an objective is met, two shots of 3.6 s show the next
-  one; two of 4.2 s close the mission before the results. A phase without a `goal` has none.
+  one; two of 4.2 s close the mission before the results (First Strike, trial 51: the second alone for
+  the X-wings and for the end). A phase without a `goal` has none.
 - `src/ds_fixes.c`: the hook on `sub_0003B380` gives the picture's camera its place (`ds_cut_camera`);
   `pad_layout` deadens the pad, and START skips. The HUD flag is `0x9B494F`.
 - Meanwhile the player's craft is held in place and cannot be hit, and the mission clocks leave the
