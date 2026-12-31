@@ -763,10 +763,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..e45b78e
+index 0000000..95c1f0d
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2674 @@
+@@ -0,0 +1,2900 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -949,7 +949,7 @@ index 0000000..e45b78e
 +    NvglDepth depth[96];
 +    int      ndepth;
 +    NvglTex  tex[8192];
-+    NvglProg prog[256];
++    NvglProg prog[1024];
 +    int      nprog;
 +    uint32_t frame, mem_gen, surf_gen;
 +    uint32_t *scratch;
@@ -1003,7 +1003,7 @@ index 0000000..e45b78e
 +
 +/* Where the GPU thread's time goes, in TSC ticks, per 30 frames (RECOMP_GL_STATS). */
 +static struct { unsigned long long setup, verts, draw, readback, upload, t0; } s_gt;
-+static uint32_t s_gt_merge, s_gt_all, s_gt_idx;
++static uint32_t s_gt_merge, s_gt_all, s_gt_idx, s_gt_same;
 +#define GT_START()   (s_gt.t0 = __builtin_ia32_rdtsc())
 +#define GT_LAP(f)    do { unsigned long long _n = __builtin_ia32_rdtsc(); s_gt.f += _n - s_gt.t0; s_gt.t0 = _n; } while (0)
 +
@@ -1013,7 +1013,10 @@ index 0000000..e45b78e
 +static struct { uint32_t nvert, nidx, nact, mask, batches; int off, skip; GLenum mode; } s_pend;
 +static void nvgl_pend_flush_do(void);
 +#define nvgl_pend_flush() do { if (s_pend.nidx) nvgl_pend_flush_do(); } while (0)
-+#define CG_SENT() do { nvgl_pend_flush(); s_cg.calls++; s_cg_line[__LINE__ & 2047]++; } while (0)
++/* Counts the state calls sent, so that a batch can tell that nothing was
++ * touched since the one before it. */
++static uint32_t s_cg_touch;
++#define CG_SENT() do { nvgl_pend_flush(); s_cg_touch++; s_cg.calls++; s_cg_line[__LINE__ & 2047]++; } while (0)
 +static void cg_reset(void)
 +{
 +    int off = s_cg.off, i;
@@ -1185,6 +1188,7 @@ index 0000000..e45b78e
 +static void cg_raw(void)
 +{
 +    nvgl_pend_flush();
++    s_cg_touch++;
 +    cg_unit_apply();
 +}
 +/* A deleted texture leaves every unit it was bound to. */
@@ -1302,6 +1306,7 @@ index 0000000..e45b78e
 +                        NULL, NULL, wc.hInstance, NULL);
 +    if (!wnd)
 +        return 0;
++    if (getenv("RECOMP_GL_TEST_HANG")) Sleep(INFINITE);       /* a driver that does not answer */
 +    s_gl.dc = GetDC(wnd);
 +    memset(&pfd, 0, sizeof pfd);
 +    pfd.nSize = sizeof pfd;
@@ -1353,6 +1358,7 @@ index 0000000..e45b78e
 +    return 1;
 +}
 +
++static void nvgl_cache_load(void);
 +/* Is the GPU path drawing? Brings the context up on first use, on the
 + * executor's thread, which is the only one that may touch it. */
 +static int nvgl_on(void)
@@ -1363,6 +1369,8 @@ index 0000000..e45b78e
 +        } else {
 +            s_gl.thread = GetCurrentThreadId();
 +            s_gl.state = nvgl_init() ? 1 : -1;
++            if (s_gl.state == 1)
++                nvgl_cache_load();
 +            if (s_gl.state < 0) {
 +                fprintf(stderr, "  [GL] no OpenGL context; the CPU rasteriser draws\n");
 +                fflush(stderr);
@@ -2334,9 +2342,49 @@ index 0000000..e45b78e
 +    return sh;
 +}
 +
++/* The state the last program batch was drawn with (see nv2a_state_gen).
++ * RECOMP_GL_SAME=0 sets every batch up from nothing; =2 does both, and says
++ * when the full set-up would have changed something. */
++static struct {
++    int off, vi, check;
++    uint32_t gen, rev, frame, surf_gen, mem_gen, touch, mask, nact, act[NV_VERTEX_ATTRS];
++    float near_z;
++    NvglSurf *s;
++    NvglProg *p;
++} s_same = { -1 };
++
++/* ---- the shaders of earlier runs ------------------------------------------ */
++
++/* RECOMP_GL_SHADER_CACHE=<file>: every vertex program and every combination
++ * of state a program was built for is added to that file, and the next start
++ * builds them all before the first picture. Without it the first explosion
++ * of a level builds twenty programs in one frame, a visible stop. The file
++ * is a list of records: what, size, content. */
++#define NVGL_CACHE_MAGIC (0x31435344u ^ (uint32_t)sizeof(NvglKey))
++static FILE *s_cache;                       /* open for adding; NULL: off, or loading */
++static void nvgl_cache_put(uint32_t what, const void *a, uint32_t na, const void *b, uint32_t nb)
++{
++    uint32_t head[2];
++    if (!s_cache)
++        return;
++    head[0] = what; head[1] = na + nb;
++    fwrite(head, 4, 2, s_cache);
++    fwrite(a, 1, na, s_cache);
++    if (nb) fwrite(b, 1, nb, s_cache);
++    fflush(s_cache);
++}
++static void nvgl_cache_key(const NvglKey *k)
++{
++    uint32_t v[2] = { 0, 0 };
++    if (k->vsh) { v[0] = s_gl.vsh[k->vsh - 1].hash; v[1] = s_gl.vsh[k->vsh - 1].words; }
++    nvgl_cache_put('K', v, 8, k, sizeof *k);
++}
++
 +static NvglProg *nvgl_program(const NvglKey *k)
 +{
 +    static NvglProg *last;
++    static uint16_t slot[4096];                 /* by the key's hash: index + 1 */
++    uint32_t h;
 +    static GLuint vs;
 +    static const char *const attrs[8] = { "aPos", "aD0", "aD1", "aFog",
 +                                          "aT0", "aT1", "aT2", "aT3" };
@@ -2348,12 +2396,23 @@ index 0000000..e45b78e
 +
 +    if (last && !memcmp(&last->key, k, sizeof *k))
 +        return last;
-+    for (i = 0; i < s_gl.nprog; i++)
-+        if (!memcmp(&s_gl.prog[i].key, k, sizeof *k))
-+            return last = &s_gl.prog[i];
-+    if (s_gl.nprog == (int)(sizeof s_gl.prog / sizeof s_gl.prog[0]))
++    {
++        const uint32_t *w = (const uint32_t *)k;
++        h = 2166136261u;
++        for (i = 0; i < (int)(sizeof *k / 4); i++) h = (h ^ w[i]) * 16777619u;
++        h ^= h >> 15;
++    }
++    for (h &= 4095; slot[h]; h = (h + 1) & 4095)
++        if (!memcmp(&s_gl.prog[slot[h] - 1].key, k, sizeof *k))
++            return last = &s_gl.prog[slot[h] - 1];
++    if (s_gl.nprog == (int)(sizeof s_gl.prog / sizeof s_gl.prog[0])) {
 +        s_gl.nprog = 0;                         /* ponytail: leaks the old programs */
++        memset(slot, 0, sizeof slot);
++        s_same.p = NULL;
++    }
 +    p = &s_gl.prog[s_gl.nprog++];
++    slot[h] = (uint16_t)s_gl.nprog;
++    nvgl_cache_key(k);
 +    memset(p, 0, sizeof *p);
 +    p->key = *k;
 +    s.cap = 32768; s.n = 0;
@@ -2483,9 +2542,13 @@ index 0000000..e45b78e
 +    float f[8][4], ts[4][2], vp[4], zmax;
 +    int st, kind[4], i;
 +    static int no_rc = -1;
++    static int s_nvgl_dbg_solid, s_nvgl_dbg_nopo;       /* looked up once: getenv is slow */
 +
-+    if (no_rc < 0)
++    if (no_rc < 0) {
 +        no_rc = getenv("RECOMP_NO_COMBINERS") != NULL;
++        s_nvgl_dbg_solid = getenv("RECOMP_GL_LINE_SOLID") != NULL;
++        s_nvgl_dbg_nopo = getenv("RECOMP_GL_NOPO") != NULL;
++    }
 +    s = nvgl_bind_surface();
 +    if (!s)
 +        return NULL;
@@ -2565,7 +2628,7 @@ index 0000000..e45b78e
 +                  : s_gpu.rc.stage_program == 0x62E21u ? 2
 +                  : s_gpu.rc.stage_program == 0x01081u ? 3
 +                  : s_gpu.rc.stage_program == 0x21021u ? 4 : 0;
-+    if (s_gpu.prim >= NV_PRIM_POINTS && s_gpu.prim <= NV_PRIM_LINE_STRIP && getenv("RECOMP_GL_LINE_SOLID"))
++    if (s_gpu.prim >= NV_PRIM_POINTS && s_gpu.prim <= NV_PRIM_LINE_STRIP && s_nvgl_dbg_solid)
 +        k.cockpit = 9;
 +    /* A second pass over geometry already in the depth buffer (lighting over
 +     * albedo) tests for equal depth. Two fragment shaders need not arrive at
@@ -2640,7 +2703,7 @@ index 0000000..e45b78e
 +    if (nvgl_stencil_on())
 +        cg_Stencil(s_gpu.zeta_offset && (s_reg[0x032C / 4] & 1), s_reg[0x0364 / 4], s_reg[0x0368 / 4], s_reg[0x036C / 4],
 +                   s_reg[0x0370 / 4], s_reg[0x0374 / 4], s_reg[0x0378 / 4], s_reg[0x0360 / 4]);
-+    if ((s_reg[0x0338 / 4] & 1) && !getenv("RECOMP_GL_NOPO")) {
++    if ((s_reg[0x0338 / 4] & 1) && !s_nvgl_dbg_nopo) {
 +        { static int said; if (!said) { said = 1; fprintf(stderr, "  [GL] polygon offset in use: %g %g\n", reg_f(0x0384), reg_f(0x0388)); } }
 +        cg_Enable(GL_POLYGON_OFFSET_FILL);
 +        cg_PolygonOffset(reg_f(0x0384), reg_f(0x0388));
@@ -2661,14 +2724,71 @@ index 0000000..e45b78e
 +    } else {
 +        cg_Disable(GL_BLEND);
 +    }
-+    nvgl_color_mask();
-+    if (s->bpp == 2 && (s->fmt == 1 || s->fmt == 2)) {
++    if (!(s->bpp == 2 && (s->fmt == 1 || s->fmt == 2))) {
++        nvgl_color_mask();
++    } else {
 +        /* 1:5:5:5: the top bit is the format's, not the colour mask's. */
 +        uint32_t m = s_gpu.color_mask;
 +        cg_ColorMask((m & 0x00010000u) != 0, (m & 0x00000100u) != 0,
 +                    (m & 0x00000001u) != 0, GL_TRUE);
 +    }
 +    return p;
++}
++
++/* Build what the file names, then keep it open for what is new. */
++static void nvgl_cache_load(void)
++{
++    const char *path = getenv("RECOMP_GL_SHADER_CACHE");
++    uint32_t magic = 0, head[2], nv = 0, nk = 0, had = 0;
++    long good = 4, size = 0;
++    LARGE_INTEGER t0, t1, f;
++    FILE *in;
++
++    if (!path || !*path)
++        return;
++    QueryPerformanceCounter(&t0);
++    in = fopen(path, "rb");
++    if (in && fread(&magic, 4, 1, in) == 1 && magic == NVGL_CACHE_MAGIC) {
++        had = 1;
++        while (fread(head, 4, 2, in) == 2 && head[1] >= 8 && head[1] < (1u << 18)) {
++            uint32_t v[2]; int i;
++            char *b = (char *)malloc(head[1] + 1);
++            if (!b || fread(b, 1, head[1], in) != head[1]) { free(b); break; }
++            b[head[1]] = 0;
++            memcpy(v, b, 8);
++            for (i = 0; i < s_gl.nvsh; i++)
++                if (s_gl.vsh[i].hash == v[0] && s_gl.vsh[i].words == v[1]) break;
++            if (head[0] == 'V' && i == s_gl.nvsh && i < (int)(sizeof s_gl.vsh / sizeof s_gl.vsh[0])) {
++                GLint ok = 0;
++                s_gl.vsh[i].hash = v[0]; s_gl.vsh[i].words = v[1];
++                s_gl.vsh[i].shader = nvgl_compile(NVGL_VERTEX_SHADER, b + 8);
++                nvglGetShaderiv(s_gl.vsh[i].shader, NVGL_COMPILE_STATUS, &ok);
++                s_gl.vsh[i].cpu = !ok;
++                s_gl.nvsh++; nv++;
++            } else if (head[0] == 'K' && head[1] == 8 + sizeof(NvglKey)) {
++                NvglKey k;
++                memcpy(&k, b + 8, sizeof k);
++                if (!k.vsh || (i < s_gl.nvsh && !s_gl.vsh[i].cpu)) {
++                    if (k.vsh) k.vsh = (uint32_t)i + 1;
++                    if (s_gl.nprog < 900) { nvgl_program(&k); nk++; }
++                }
++            }
++            free(b);
++            good = ftell(in);
++        }
++        fseek(in, 0, SEEK_END); size = ftell(in);
++    }
++    if (in) fclose(in);
++    if (had && size > good) {               /* the game was closed in the middle of a record */
++        in = fopen(path, "r+b");
++        if (in) { _chsize(_fileno(in), good); fclose(in); }
++    }
++    s_cache = fopen(path, had ? "ab" : "wb");
++    if (s_cache && !had) { magic = NVGL_CACHE_MAGIC; fwrite(&magic, 4, 1, s_cache); fflush(s_cache); }
++    QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f);
++    fprintf(stderr, "  [GL] shaders of earlier runs: %u vertex programs, %u programs, %.0f ms (%s)\n", nv, nk,
++            (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart, path);
++    fflush(stderr);
 +}
 +
 +/* Draw the triangles gathered since the last flush with the state as it
@@ -2791,8 +2911,8 @@ index 0000000..e45b78e
 +                        ms / 30.0, s_gt.setup * k, s_gt.verts * k, s_gt.draw * k, s_gt.readback * k, s_gt.upload * k);
 +            }
 +            last_tsc = now; last_q = q;
-+            fprintf(stderr, "  [GL] program batches: %u, sent as %u draw calls, %u indices\n", s_gt_all, s_gt_merge, s_gt_idx);
-+            s_gt_all = s_gt_merge = s_gt_idx = 0;
++            fprintf(stderr, "  [GL] program batches: %u, sent as %u draw calls, %u indices, %u with the state of the one before\n", s_gt_all, s_gt_merge, s_gt_idx, s_gt_same);
++            s_gt_all = s_gt_same = s_gt_merge = s_gt_idx = 0;
 +            if (getenv("RECOMP_GL_CALLLINES")) {
 +                int li;
 +                for (li = 0; li < 2048; li++)
@@ -2876,6 +2996,10 @@ index 0000000..e45b78e
 +            s_gl.vsh[i].shader = nvgl_compile(NVGL_VERTEX_SHADER, src);
 +            nvglGetShaderiv(s_gl.vsh[i].shader, NVGL_COMPILE_STATUS, &ok);
 +            s_gl.vsh[i].cpu = !ok;
++            if (ok) {
++                uint32_t v[2] = { h, words };
++                nvgl_cache_put('V', v, 8, src, (uint32_t)strlen(src));
++            }
 +            if ((!ok && getenv("RECOMP_GL_TRACE")) || getenv("RECOMP_GL_VSHDUMP"))
 +                fprintf(stderr, "  [VSH] program %d (%s)\n%s\n  [VSH] end %d\n", i, ok ? "gpu" : "cpu", src, i);
 +        }
@@ -2925,6 +3049,55 @@ index 0000000..e45b78e
 +}
 +
 +
++/* One vertex array's values for the vertices a batch names: as fetch_attr()
++ * gives them, with the format and the bounds looked at once per batch. */
++static uint32_t s_uniq[NV_MAX_INDICES];
++static float s_unorm8[256];
++static void nvgl_fetch_column(const VertexAttr *a, const uint32_t *ix, uint32_t n, uint32_t lo, uint32_t hi,
++                              float *o, size_t step)
++{
++    const uint8_t *b;
++    uint32_t i, k, st = a->stride;
++
++    if (s_gpu.inline_active || !a->size || !st || !a->offset
++            || !guest_span_ok((uint64_t)a->offset + (uint64_t)lo * st, attr_elem_bytes(a))
++            || !guest_span_ok((uint64_t)a->offset + (uint64_t)hi * st, attr_elem_bytes(a))) {
++        for (i = 0; i < n; i++, o += step)
++            fetch_attr(a, ix[i], o);
++        return;
++    }
++    b = (const uint8_t *)xbox_GetMemoryOffset() + a->offset;
++    if (a->type == 2 && a->size == 3) {
++        for (i = 0; i < n; i++, o += step) {
++            const float *p = (const float *)(b + (size_t)ix[i] * st);
++            o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 1.0f;
++        }
++    } else if (a->type == 2 && a->size == 2) {
++        for (i = 0; i < n; i++, o += step) {
++            const float *p = (const float *)(b + (size_t)ix[i] * st);
++            o[0] = p[0]; o[1] = p[1]; o[2] = 0.0f; o[3] = 1.0f;
++        }
++    } else if (a->type == 2 && a->size >= 4) {
++        for (i = 0; i < n; i++, o += step)
++            memcpy(o, b + (size_t)ix[i] * st, 16);
++    } else if (a->type == 0) {
++        for (i = 0; i < n; i++, o += step) {
++            const uint8_t *p = b + (size_t)ix[i] * st;
++            o[0] = s_unorm8[p[2]]; o[1] = s_unorm8[p[1]]; o[2] = s_unorm8[p[0]]; o[3] = s_unorm8[p[3]];
++        }
++    } else if (a->type == 4) {
++        uint32_t c = a->size < 4 ? a->size : 4;
++        for (i = 0; i < n; i++, o += step) {
++            const uint8_t *p = b + (size_t)ix[i] * st;
++            o[0] = o[1] = o[2] = 0.0f; o[3] = 1.0f;
++            for (k = 0; k < c; k++) o[k] = s_unorm8[p[k]];
++        }
++    } else {
++        for (i = 0; i < n; i++, o += step)
++            fetch_attr(a, ix[i], o);
++    }
++}
++
 +static int nvgl_draw_program(float near_z)
 +{
 +    static int on = -1, near_clip = -1, nodraw = -1;
@@ -2934,10 +3107,12 @@ index 0000000..e45b78e
 +    NvglProg *p;
 +    float xf[4], fp[4];
 +    uint32_t mask = 0, base, *ib;
-+    int vi, quads = 0;
++    int vi, quads = 0, same;
++    uint32_t lo = ~0u, hi = 0;
 +
 +    if (on < 0) {
 +        const char *e = getenv("RECOMP_GL_VSH");
++        for (i = 0; i < 256; i++) s_unorm8[i] = (float)i / 255.0f;
 +        on = !(e && e[0] == '0');
 +        e = getenv("RECOMP_CLIP_NEAR_Z");
 +        near_clip = !(e && e[0] == '0');
@@ -3019,41 +3194,34 @@ index 0000000..e45b78e
 +        return 1;
 +    nvgl_flush();                               /* anything the CPU path left */
 +    GT_START();
-+    p = nvgl_setup((uint32_t)vi + 1, &s);
++    if (s_same.off < 0) { const char *e = getenv("RECOMP_GL_SAME"); s_same.off = e && e[0] == '0'; s_same.check = e && e[0] == '2'; }
++    same = s_same.p && !s_same.off && !s_cg.off && s_same.gen == nv2a_state_gen && s_same.touch == s_cg_touch
++        && s_same.vi == vi && s_same.rev == nv2a_vsh_revision() && s_same.frame == s_gl.frame
++        && s_same.surf_gen == s_gl.surf_gen && s_same.mem_gen == s_gl.mem_gen && s_same.near_z == near_z;
++    if (same) {
++        p = s_same.p; s = s_same.s;
++        s_gt_same++;
++    } else {
++        s_same.p = NULL;
++        p = nvgl_setup((uint32_t)vi + 1, &s);
++    }
++    if (s_same.check && same) {
++        static uint32_t tested, wrong;
++        NvglSurf *s2 = NULL;
++        NvglProg *p2 = nvgl_setup((uint32_t)vi + 1, &s2);
++        uint32_t m2 = 0;
++        int bad;
++        for (a = 0; a < NV_VERTEX_ATTRS; a++) if (s_gpu.attr[a].size) m2 |= 1u << a;
++        if (!nvgl_around_eye())
++            cg_Constants(p, (const float *)nv2a_vsh_constants());
++        bad = p2 != p || s2 != s || m2 != s_same.mask || s_cg_touch != s_same.touch;
++        wrong += bad;
++        if (++tested % 200000 == 0 || (bad && wrong < 20))
++            fprintf(stderr, "  [GL] same state: %u batches tested, %u wrong\n", tested, wrong);
++    }
 +    GT_LAP(setup);
 +    if (!p)
 +        return 1;                               /* nowhere to draw: dropped, as there */
-+    {   /* Footprints of drawn objects, for the title's side (Dark Squadron's
-+         * added building collisions): the extent of each object's vertices in
-+         * its own x/z, keyed by the translation of its world matrix (c[2..4]).
-+         * The first 300 batches of an object are measured, then it is settled. */
-+        static int on = -1;
-+        if (on < 0) on = getenv("DS_BUILDING_COLLISION") != NULL;
-+        if (on && n && s_gpu.attr[0].type == 2 && s_gpu.attr[0].size == 3) {
-+            const float *c = (const float *)nv2a_vsh_constants();
-+            uint32_t kx, kz, h, j; struct nvgl_footprint *f;
-+            memcpy(&kx, &c[11], 4); memcpy(&kz, &c[19], 4);
-+            h = ((kx * 2654435761u) ^ (kz * 40503u)) >> 20;
-+            f = &g_nvgl_footprint[h & 4095];
-+            if (f->kx != kx || f->kz != kz) {
-+                f->n = 0; f->kx = kx; f->kz = kz; f->r2 = 0;
-+                f->lo[0] = f->lo[1] = 1e30f; f->hi[0] = f->hi[1] = -1e30f;
-+            }
-+            if (f->n < 300) {
-+                for (j = 0; j < n; j++) {
-+                    float o[4] = { 0, 0, 0, 1 }, r2;
-+                    fetch_attr(&s_gpu.attr[0], s_gpu.idx[j], o);
-+                    if (o[0] < f->lo[0]) f->lo[0] = o[0];
-+                    if (o[0] > f->hi[0]) f->hi[0] = o[0];
-+                    if (o[2] < f->lo[1]) f->lo[1] = o[2];
-+                    if (o[2] > f->hi[1]) f->hi[1] = o[2];
-+                    r2 = o[0] * o[0] + o[2] * o[2];
-+                    if (r2 > f->r2) f->r2 = r2;
-+                }
-+                f->n++;
-+            }
-+        }
-+    }
 +    {   /* RECOMP_GL_FEET=<frame>: lowest world point of every object drawn in
 +         * that frame, against the terrain height drawn at the same place. */
 +        static int want = -2, done;
@@ -3152,6 +3320,7 @@ index 0000000..e45b78e
 +        }
 +    }
 +
++    if (!same) {
 +    {
 +        /* The game's haze: its vertex programs take the distance from the eye
 +         * (c[101], in world space) to the vertex put in the world by c[2..4].
@@ -3175,15 +3344,20 @@ index 0000000..e45b78e
 +    fp[0] = s_gpu.fog_param[0]; fp[1] = s_gpu.fog_param[1];
 +    fp[2] = (float)s_gpu.fog_mode; fp[3] = s_gpu.fog_enable ? 1.0f : 0.0f;
 +    cg_Uniform(p, NVGL_U_FOGP, p->u_fogp, 4, 1, fp);
++    }
 +
 +    /* Vertices: each one named by the batch once, its arrays as floats,
 +     * after those of the batches still waiting. Every kind of triangle
 +     * primitive becomes a list, so that batches can share one draw call. */
-+    for (a = 0; a < NV_VERTEX_ATTRS; a++)
-+        if (s_gpu.attr[a].size) {
-+            act[nact++] = a;
-+            mask |= 1u << a;
-+        }
++    if (same) {
++        nact = s_same.nact; mask = s_same.mask;
++        memcpy(act, s_same.act, sizeof act[0] * nact);
++    } else
++        for (a = 0; a < NV_VERTEX_ATTRS; a++)
++            if (s_gpu.attr[a].size) {
++                act[nact++] = a;
++                mask |= 1u << a;
++            }
 +    if (s_pend.nidx && (s_pend.mask != mask
 +                        || s_gl.vb_cap < ((size_t)s_pend.nvert + n) * nact * 4
 +                        || s_gl.ib_cap < (size_t)s_pend.nidx + (size_t)n * 3
@@ -3260,9 +3434,9 @@ index 0000000..e45b78e
 +            if (ix < (1u << 16) && s_gl.seen[ix] == s_gl.seen_id) {
 +                u = s_gl.first[ix];
 +            } else {
-+                float *o = s_gl.vb + (size_t)(base + nuniq) * nact * 4;
-+                for (a = 0; a < nact; a++)
-+                    fetch_attr(&s_gpu.attr[act[a]], ix, o + a * 4);
++                s_uniq[nuniq] = ix;
++                if (ix < lo) lo = ix;
++                if (ix > hi) hi = ix;
 +                u = base + nuniq++;
 +                if (ix < (1u << 16)) {
 +                    s_gl.seen[ix] = s_gl.seen_id;
@@ -3304,6 +3478,50 @@ index 0000000..e45b78e
 +                    q[1] = u;
 +                }
 +                break;
++            }
++        }
++    }
++    for (a = 0; a < nact; a++)
++        nvgl_fetch_column(&s_gpu.attr[act[a]], s_uniq, nuniq, lo, hi,
++                          s_gl.vb + ((size_t)base * nact + a) * 4, (size_t)nact * 4);
++    if (s_same.check) {
++        static uint32_t wrong;
++        for (a = 0; a < nact; a++)
++            for (i = 0; i < nuniq; i++) {
++                float o[4];
++                fetch_attr(&s_gpu.attr[act[a]], s_uniq[i], o);
++                if (memcmp(o, s_gl.vb + ((size_t)(base + i) * nact + a) * 4, sizeof o) && wrong++ < 20)
++                    fprintf(stderr, "  [GL] vertex array %u: vertex %u read otherwise\n", act[a], s_uniq[i]);
++            }
++    }
++    {   /* Footprints of drawn objects, for the title's side (Dark Squadron's
++         * added building collisions): the extent of each object's vertices in
++         * its own x/z, keyed by the translation of its world matrix (c[2..4]).
++         * The first 300 batches of an object are measured, then it is settled. */
++        static int on = -1;
++        if (on < 0) on = getenv("DS_BUILDING_COLLISION") != NULL;
++        if (on && n && s_gpu.attr[0].type == 2 && s_gpu.attr[0].size == 3) {
++            const float *c = (const float *)nv2a_vsh_constants();
++            uint32_t kx, kz, h, j; struct nvgl_footprint *f;
++            memcpy(&kx, &c[11], 4); memcpy(&kz, &c[19], 4);
++            h = ((kx * 2654435761u) ^ (kz * 40503u)) >> 20;
++            f = &g_nvgl_footprint[h & 4095];
++            if (f->kx != kx || f->kz != kz) {
++                f->n = 0; f->kx = kx; f->kz = kz; f->r2 = 0;
++                f->lo[0] = f->lo[1] = 1e30f; f->hi[0] = f->hi[1] = -1e30f;
++            }
++            if (f->n < 300) {
++                const float *o = s_gl.vb + (size_t)base * nact * 4;
++                for (j = 0; j < nuniq; j++, o += (size_t)nact * 4) {
++                    float r2;
++                    if (o[0] < f->lo[0]) f->lo[0] = o[0];
++                    if (o[0] > f->hi[0]) f->hi[0] = o[0];
++                    if (o[2] < f->lo[1]) f->lo[1] = o[2];
++                    if (o[2] > f->hi[1]) f->hi[1] = o[2];
++                    r2 = o[0] * o[0] + o[2] * o[2];
++                    if (r2 > f->r2) f->r2 = r2;
++                }
++                f->n++;
 +            }
 +        }
 +    }
@@ -3385,7 +3603,8 @@ index 0000000..e45b78e
 +    /* Client-side arrays: the driver takes the vertices at the draw, with no
 +     * buffer object to respecify for every batch. The layout is sent again
 +     * only when it changes. */
-+    cg_AttrMask(mask);
++    if (!same)
++        cg_AttrMask(mask);
 +    if (s_cg.off || s_cg.lay_base != (const void *)s_gl.vb || s_cg.lay_mask != mask) {
 +        cg_BindBuffer(NVGL_ARRAY_BUFFER, 0);
 +        cg_BindBuffer(NVGL_ELEMENT_ARRAY_BUFFER, 0);
@@ -3399,6 +3618,7 @@ index 0000000..e45b78e
 +        s_cg.lay_base = (const void *)s_gl.vb;
 +        s_cg.lay_mask = mask;
 +    }
++    if (!same) {
 +    /* No array: the value the SET_VERTEX_DATA methods left. */
 +    for (a = 0; a < NV_VERTEX_ATTRS; a++)
 +        if (!(mask & (1u << a)))
@@ -3412,6 +3632,7 @@ index 0000000..e45b78e
 +    } else {
 +        cg_Disable(GL_CLIP_PLANE0);
 +    }
++    }
 +    /* Everything above flushed the waiting batches if it had to change
 +     * something; what is left is the same state, so this one joins them. */
 +    s_pend.nvert = base + nuniq;
@@ -3419,6 +3640,11 @@ index 0000000..e45b78e
 +    s_pend.nact = nact;
 +    s_pend.mask = mask;
 +    s_pend.batches++;
++    s_same.p = p; s_same.s = s; s_same.vi = vi; s_same.near_z = near_z;
++    s_same.gen = nv2a_state_gen; s_same.rev = nv2a_vsh_revision(); s_same.frame = s_gl.frame;
++    s_same.surf_gen = s_gl.surf_gen; s_same.mem_gen = s_gl.mem_gen; s_same.touch = s_cg_touch;
++    s_same.mask = mask; s_same.nact = nact;
++    memcpy(s_same.act, act, sizeof act[0] * nact);
 +    s_gt_all++; s_gt_idx += nidx;
 +    if (s_cg.off || s_pend.off)
 +        nvgl_pend_flush_do();
@@ -3442,7 +3668,7 @@ index 0000000..e45b78e
 +
 +#endif
 diff --git a/src/kernel/nv2a_pb_exec.c b/src/kernel/nv2a_pb_exec.c
-index fa82d87..e710429 100644
+index fa82d87..d7e09a4 100644
 --- a/src/kernel/nv2a_pb_exec.c
 +++ b/src/kernel/nv2a_pb_exec.c
 @@ -25,6 +25,7 @@
@@ -3470,7 +3696,38 @@ index fa82d87..e710429 100644
      uint32_t fog_enable, fog_mode, fog_color;
      float    fog_param[2];
      /* Vertex programs (nv2a_vsh_interp.c) and the depth buffer, which
-@@ -383,6 +387,28 @@ static float reg_f(uint32_t method)
+@@ -372,6 +376,30 @@ static struct {
+  * material colours, cull and clip state handed to a back end) is read from
+  * here. */
+ static uint32_t s_reg[0x2000 / 4];
++
++/* Counts every change to what a batch is drawn with: a register that gets
++ * another value, a constant, an immediate attribute. A title sends most of
++ * its registers again before each batch, so two batches with the same count
++ * are drawn with the same state and the second needs none of the set-up. */
++uint32_t nv2a_state_gen = 1;
++
++/* Is this register part of that state? Not the ones that start a batch,
++ * carry its vertices or say where they are, nor those about synchronising
++ * and clearing. Constants are compared where they are stored. */
++static int reg_is_state(uint32_t m)
++{
++    if (m < 0x0200 || (m >= 0x0B80 && m < 0x0C00)
++            || (m >= 0x1720 && m < 0x1760) || (m >= 0x1800 && m < 0x1820))
++        return 0;
++    switch (m) {
++    case 0x1710: case 0x1714: case 0x17C8: case 0x17D0: case 0x17FC:
++    case 0x1D6C: case 0x1D70: case 0x1D84: case 0x1D8C: case 0x1D90:
++    case 0x1E9C: case 0x1EA4:
++        return 0;
++    default:
++        return 1;
++    }
++}
+ static float reg_f(uint32_t method)
+ {
+     float f;
+@@ -383,6 +411,28 @@ static float reg_f(uint32_t method)
  static uint32_t s_sem_va;
  void nv2a_pb_set_semaphore_target(uint32_t guest_va) { s_sem_va = guest_va; }
  
@@ -3499,7 +3756,7 @@ index fa82d87..e710429 100644
  /* Unhandled methods, ranked. The interesting output is not that something was
   * skipped but which things dominate, because that is the order to implement
   * them in. */
-@@ -675,6 +701,13 @@ static uint32_t surface_bpp(void)
+@@ -675,6 +725,13 @@ static uint32_t surface_bpp(void)
   * the sequence. */
  static int s_flip_dumping;
  
@@ -3513,7 +3770,7 @@ index fa82d87..e710429 100644
  static void dump_surface_bmp(void)
  {
      const char *prefix = getenv("RECOMP_FB_DUMP");
-@@ -688,6 +721,8 @@ static void dump_surface_bmp(void)
+@@ -688,6 +745,8 @@ static void dump_surface_bmp(void)
      char path[512];
      uint32_t w = drawn ? s_gpu.drawn_w : s_gpu.clip_w;
      uint32_t h = drawn ? s_gpu.drawn_h : s_gpu.clip_h, y, x;
@@ -3522,7 +3779,7 @@ index fa82d87..e710429 100644
      uint32_t bpp = drawn ? s_gpu.drawn_bpp : surface_bpp();
      uint32_t row_bytes, pad, filesz;
      uint8_t hdr[54];
-@@ -896,11 +931,48 @@ static void surface_swizzle_update(void)
+@@ -896,11 +955,48 @@ static void surface_swizzle_update(void)
                             &s_swz_mx, &s_swz_my);
  }
  
@@ -3572,7 +3829,7 @@ index fa82d87..e710429 100644
  
      /* A back end clears colour and/or depth/stencil itself (flags are the
       * CLEAR_SURFACE bits: Z 0x1, stencil 0x2, colour 0xF0). */
-@@ -930,6 +1002,20 @@ static void clear_surface(uint32_t param)
+@@ -930,6 +1026,20 @@ static void clear_surface(uint32_t param)
          s_gpu.color_base = base;
      }
  
@@ -3593,7 +3850,7 @@ index fa82d87..e710429 100644
      surface_swizzle_update();
      if (s_swz_on) {
          /* The clear covers CLEAR_RECT, not the surface clip: SSX 3 clears
-@@ -941,9 +1027,7 @@ static void clear_surface(uint32_t param)
+@@ -941,9 +1051,7 @@ static void clear_surface(uint32_t param)
          uint32_t sh = 1u << ((s_gpu.format >> 24) & 0xF);
          uint32_t x0 = s_gpu.clip_x, x1 = s_gpu.clip_x + s_gpu.clip_w;
          uint32_t y0 = s_gpu.clip_y, y1 = s_gpu.clip_y + s_gpu.clip_h;
@@ -3604,7 +3861,7 @@ index fa82d87..e710429 100644
          if ((s_gpu.clear_rect_set & 3) == 3) {
              x0 = s_gpu.clear_rect_h & 0xFFFF; x1 = (s_gpu.clear_rect_h >> 16) + 1;
              y0 = s_gpu.clear_rect_v & 0xFFFF; y1 = (s_gpu.clear_rect_v >> 16) + 1;
-@@ -954,9 +1038,11 @@ static void clear_surface(uint32_t param)
+@@ -954,9 +1062,11 @@ static void clear_surface(uint32_t param)
              for (x = x0; x < x1; x++) {
                  size_t i = swizzle_deposit(x, s_swz_mx) | swizzle_deposit(y, s_swz_my);
                  if (bpp == 4)
@@ -3618,7 +3875,7 @@ index fa82d87..e710429 100644
              }
      } else
      for (y = 0; y < s_gpu.clip_h; y++) {
-@@ -965,16 +1051,14 @@ static void clear_surface(uint32_t param)
+@@ -965,16 +1075,14 @@ static void clear_surface(uint32_t param)
          if (bpp == 4) {
              uint32_t *p = (uint32_t *)row + s_gpu.clip_x;
              for (x = 0; x < s_gpu.clip_w; x++)
@@ -3638,7 +3895,7 @@ index fa82d87..e710429 100644
          }
      }
      /* A colour clear makes this the drawn surface: a frame that only clears
-@@ -1153,6 +1237,7 @@ static uint32_t linear_twin(uint32_t fmt)
+@@ -1153,6 +1261,7 @@ static uint32_t linear_twin(uint32_t fmt)
      case 0x06: return 0x12;                /* A8R8G8B8  -> LIN_A8R8G8B8  */
      case 0x07: return 0x1E;                /* X8R8G8B8  -> LIN_X8R8G8B8  */
      case 0x19: return 0x1F;                /* A8        -> LIN_A8        */
@@ -3646,7 +3903,7 @@ index fa82d87..e710429 100644
      default:   return fmt;                 /* already linear, or unhandled */
      }
  }
-@@ -1308,6 +1393,12 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
+@@ -1308,6 +1417,12 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
          return 1;
      }
  
@@ -3659,7 +3916,7 @@ index fa82d87..e710429 100644
      /* 8-bit. */
      case 0x13: {                                    /* LIN_L8 */
          uint32_t t = p[u];
-@@ -1532,8 +1623,7 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
+@@ -1532,8 +1647,7 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
              dst = ((const uint32_t *)row)[xi];
          } else if (bpp == 2) {
              uint32_t t = ((const uint16_t *)row)[xi];
@@ -3669,7 +3926,7 @@ index fa82d87..e710429 100644
          }
          for (k = 0; k < 4; k++) {           /* r g b a, 0..1 */
              int sh = k == 3 ? 24 : 16 - 8 * k;
-@@ -1567,16 +1657,14 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
+@@ -1567,16 +1681,14 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
              old = ((const uint32_t *)row)[xi];
          } else {
              uint32_t t = ((const uint16_t *)row)[xi];
@@ -3688,7 +3945,7 @@ index fa82d87..e710429 100644
      }
  }
  
-@@ -2249,6 +2337,8 @@ static int batch_is_screen_space(void)
+@@ -2249,6 +2361,8 @@ static int batch_is_screen_space(void)
  #define NV_PRIM_QUAD_STRIP     9
  #define NV_PRIM_POLYGON        10
  
@@ -3697,7 +3954,7 @@ index fa82d87..e710429 100644
  /* How many post-draw captures to keep: enough to see whether the geometry
   * is stable from frame to frame, few enough not to fill a directory. */
  #define FB_DUMP_AFTER_DRAW 8
-@@ -2518,7 +2608,7 @@ static uint32_t tex_texel_bytes(uint32_t fmt)
+@@ -2518,7 +2632,7 @@ static uint32_t tex_texel_bytes(uint32_t fmt)
      case 0x00: case 0x01: case 0x0B: case 0x13: case 0x19: case 0x1F:
          return 1;
      case 0x02: case 0x03: case 0x04: case 0x05: case 0x10: case 0x11:
@@ -3706,7 +3963,7 @@ index fa82d87..e710429 100644
          return 2;
      default:
          return 4;
-@@ -2776,6 +2866,107 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
+@@ -2776,6 +2890,107 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
      }
  }
  
@@ -3814,7 +4071,7 @@ index fa82d87..e710429 100644
  /* The fixed-function fog unit, per vertex, from the program's oFog.x
   * (xemu vsh.c). Fog disabled reads as factor 1: no fog. */
  static float fog_factor(float d)
-@@ -2930,13 +3121,14 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2930,13 +3145,14 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                      for (k = 0; k < 4; k++)
                          col[k] = (m0 * va->d0[k] + m1 * vb->d0[k] + m2 * vc->d0[k]) / pw;
                      if (T->use_rc) {
@@ -3830,7 +4087,7 @@ index fa82d87..e710429 100644
                              if (!((s_gpu.rc.stage_program >> (st * 5)) & 0x1F)) {
                                  t[st][0] = t[st][1] = t[st][2] = 0.0f;
                                  t[st][3] = 1.0f;
-@@ -2958,6 +3150,7 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2958,6 +3174,7 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                          }
                          if (!keep)
                              continue;
@@ -3838,16 +4095,17 @@ index fa82d87..e710429 100644
                          nv2a_rc_eval(&s_gpu.rc, col, d1, fog,
                                       (const float (*)[4])t, out);
                          if (s_gpu.alpha_test && !alpha_test_pass(out[3]))
-@@ -3301,6 +3494,8 @@ static void xf_queue_push(const XfTri *T)
+@@ -3301,6 +3518,9 @@ static void xf_queue_push(const XfTri *T)
      s_xfq_px += (long)(T->maxx - T->minx) * (T->maxy - T->miny);
  }
  
++#include <io.h>
 +#include "nv2a_gl.inc"
 +
  static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
                                 const Nv2aVshOutput *vc)
  {
-@@ -3338,6 +3533,13 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
+@@ -3338,6 +3558,13 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
          s_gpu.xf_degenerate++;
          return;
      }
@@ -3861,7 +4119,7 @@ index fa82d87..e710429 100644
      if (backend_draws()) {                     /* a back end rasterises */
          Nv2aVertex *o = backend_slot();
          if (o) {
-@@ -3458,6 +3660,8 @@ static float s_xf_o[3];
+@@ -3458,6 +3685,8 @@ static float s_xf_o[3];
  /* a * s + b * t, each weight computed on its own: with a vertex at 1e26 and
   * t a hair under 1, a + (b - a) * t rounds t to 1 and cancels to 0, which put
   * a clipped corner at the screen's origin. */
@@ -3870,7 +4128,7 @@ index fa82d87..e710429 100644
  static void xf_lerp(const Nv2aVshOutput *a, const Nv2aVshOutput *b, float s,
                      float t, Nv2aVshOutput *out)
  {
-@@ -3472,7 +3676,18 @@ static void xf_lerp(const Nv2aVshOutput *a, const Nv2aVshOutput *b, float s,
+@@ -3472,7 +3701,18 @@ static void xf_lerp(const Nv2aVshOutput *a, const Nv2aVshOutput *b, float s,
   * 0 is w = NV_CLIP_W, 1 the near plane. */
  static float xf_clip_dist(const Nv2aVshOutput *v, int pl)
  {
@@ -3890,7 +4148,7 @@ index fa82d87..e710429 100644
  }
  
  /* Sutherland-Hodgman: clip polygon in[0..n) against plane pl into out. */
-@@ -3492,7 +3707,7 @@ static int xf_clip_poly(const Nv2aVshOutput *in, int n, int pl,
+@@ -3492,7 +3732,7 @@ static int xf_clip_poly(const Nv2aVshOutput *in, int n, int pl,
               * bigger than NV_CLIP_W, and a w <= 0 divides to inf/NaN. */
              if (pl == 0)
                  v->pos[3] = NV_CLIP_W;
@@ -3899,7 +4157,7 @@ index fa82d87..e710429 100644
                  v->pos[2] = s_xf_o[2] * v->pos[3];
          }
      }
-@@ -3504,9 +3719,14 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
+@@ -3504,9 +3744,14 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
  {
      static int near_z = -1;
      const Nv2aVshOutput *in[3];
@@ -3915,7 +4173,7 @@ index fa82d87..e710429 100644
      if (near_z < 0) {
          const char *e = getenv("RECOMP_CLIP_NEAR_Z");
          near_z = !(e && e[0] == '0');
-@@ -3517,8 +3737,11 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
+@@ -3517,8 +3762,11 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
          p0[i] = *in[i];
          for (j = 0; j < 3; j++)
              p0[i].pos[j] = in[i]->pos[j] * in[i]->pos[3];
@@ -3929,7 +4187,7 @@ index fa82d87..e710429 100644
              if (d != d || d - d != 0.0f)
                  return;                       /* not finite: no position at all */
              if (d < 0.0f)
-@@ -3534,6 +3757,10 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
+@@ -3534,6 +3782,10 @@ static void raster_xf_clipped(const Nv2aVshOutput *a, const Nv2aVshOutput *b,
          n = xf_clip_poly(p1, n, 1, p0);
      else
          memcpy(p0, p1, sizeof p1);
@@ -3940,7 +4198,7 @@ index fa82d87..e710429 100644
      if (n < 3) {
          s_gpu.tris_behind++;                  /* wholly clipped away */
          return;
-@@ -3602,11 +3829,73 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -3602,11 +3854,73 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
  
  static void xf_set_viewport(void)
  {
@@ -4016,7 +4274,7 @@ index fa82d87..e710429 100644
  }
  
  static void raster_batch_program(void)
-@@ -3615,10 +3904,89 @@ static void raster_batch_program(void)
+@@ -3615,10 +3929,95 @@ static void raster_batch_program(void)
  
      if (!s_xf && !(s_xf = (Nv2aVshOutput *)calloc(NV_MAX_INDICES, sizeof *s_xf)))
          return;
@@ -4029,17 +4287,23 @@ index fa82d87..e710429 100644
 +        if (skip >= 0 && (long)s_gpu.rc.stage_program == skip) return;
 +    }
 +    if (batch_uses_program() && nvgl_on()) {
-+        /* The host GPU runs the program itself. */
-+        xf_set_viewport();
++        /* The host GPU runs the program itself. Nothing below but the
++         * draw changes while the state is that of the batch before. */
++        static uint32_t seen;
++        int again = seen == nv2a_state_gen;
++        seen = nv2a_state_gen;
++        if (!again)
++            xf_set_viewport();
 +        if (nvgl_draw_program(s_xf_o[2])) {
 +            s_gpu.batches_program++;
 +            s_gpu.verts_program += n;
-+            if (s_gpu.texs[0].valid)
++            if (!again && s_gpu.texs[0].valid)
 +                note_texture_use();
 +            note_drawn();
 +            return;
 +        }
 +    }
++    nv2a_state_gen++;       /* the program may write constants */
 +    {
 +        /* An indexed mesh names each vertex several times (about six in a
 +         * triangle list): transform it once per batch and copy. Nothing a
@@ -4109,7 +4373,7 @@ index fa82d87..e710429 100644
      {
          const VertexAttr *tc = texcoord_attr();
          s_xf_no_tex = !batch_uses_program() && !(tc->offset && tc->stride);
-@@ -3746,11 +4114,44 @@ static void raster_batch_program(void)
+@@ -3746,11 +4145,44 @@ static void raster_batch_program(void)
              raster_xf_clipped(&s_xf[i], &s_xf[i+3], &s_xf[i+2]);
          }
          break;
@@ -4154,7 +4418,7 @@ index fa82d87..e710429 100644
      if (backend_draws())
          backend_flush(!s_xf_no_tex);
  }
-@@ -3761,7 +4162,7 @@ static void raster_batch(void)
+@@ -3761,7 +4193,7 @@ static void raster_batch(void)
      uint32_t before = s_gpu.tris_drawn;
      int textured = 0;
  
@@ -4163,7 +4427,7 @@ index fa82d87..e710429 100644
          return;
      if (batch_uses_program() || batch_is_ffp()) {
          raster_batch_program();
-@@ -3915,7 +4316,7 @@ static void draw_primitive(void)
+@@ -3915,7 +4347,7 @@ static void draw_primitive(void)
          return;
      s_gpu.draws++;
      if ((s_gpu.draws % 200) == 0)
@@ -4172,7 +4436,7 @@ index fa82d87..e710429 100644
      s_gpu.verts += s_gpu.idx_count;
  
      /* How many batches carry coordinates at all, and what range they span.
-@@ -3952,6 +4353,14 @@ static void draw_primitive(void)
+@@ -3952,6 +4384,14 @@ static void draw_primitive(void)
                      s_gpu.depth_test, s_gpu.depth_func, s_gpu.depth_mask,
                      s_gpu.tris_drawn - t0,
                      (unsigned long long)(s_gpu.pixels - p0));
@@ -4187,7 +4451,7 @@ index fa82d87..e710429 100644
              if ((s_gpu.xf_mode & 3) == 2 && s_xf)
                  fprintf(stderr, "[FTRACE]     v0 %g %g %g %g  v1 %g %g  v2 %g %g%c",
                          s_xf[0].pos[0], s_xf[0].pos[1], s_xf[0].pos[2],
-@@ -3977,6 +4386,15 @@ static void draw_primitive(void)
+@@ -3977,6 +4417,15 @@ static void draw_primitive(void)
              }
              if ((s_gpu.xf_mode & 3) == 2) {
                  uint32_t r;
@@ -4203,7 +4467,7 @@ index fa82d87..e710429 100644
                  for (r = 112; r < 116; r++) {
                      const float *c = nv2a_vsh_constant(r);
                      fprintf(stderr, "[FTRACE]     c[%u] %g %g %g %g%c", r,
-@@ -4104,6 +4522,9 @@ static void draw_inline_array(void)
+@@ -4104,6 +4553,9 @@ static void draw_inline_array(void)
          case 0:  bytes = 4;                        break;  /* D3DCOLOR   */
          case 2:  bytes = 4 * s_gpu.attr[a].size;   break;  /* float      */
          case 4:  bytes = s_gpu.attr[a].size;       break;  /* ubyte norm */
@@ -4213,7 +4477,7 @@ index fa82d87..e710429 100644
          default: bytes = 4 * s_gpu.attr[a].size;   break;
          }
          s_gpu.attr[a].offset = off;
-@@ -4114,7 +4535,7 @@ static void draw_inline_array(void)
+@@ -4114,7 +4566,7 @@ static void draw_inline_array(void)
          goto out;
  
      count = (s_gpu.inline_count * 4) / vsize;
@@ -4222,7 +4486,7 @@ index fa82d87..e710429 100644
          goto out;
      for (a = 0; a < NV_VERTEX_ATTRS; a++)
          if (s_gpu.attr[a].size)
-@@ -4152,7 +4573,7 @@ static void draw_immediate(void)
+@@ -4152,7 +4604,7 @@ static void draw_immediate(void)
      VertexAttr saved[NV_VERTEX_ATTRS];
      uint32_t i;
  
@@ -4231,7 +4495,7 @@ index fa82d87..e710429 100644
          return;
  
      memcpy(saved, s_gpu.attr, sizeof saved);
-@@ -4518,6 +4939,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4518,6 +4970,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
      /* BACK_END_WRITE_SEMAPHORE_RELEASE. The title's pointer already names the
       * semaphore word; SET_SEMAPHORE_OFFSET is not added (in X-Men Legends it
       * held 0xFF000000 at times, which put the write outside guest memory). */
@@ -4240,7 +4504,24 @@ index fa82d87..e710429 100644
      if (subch == 0 && method == 0x1D70 && s_sem_va) {
          uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
          *(volatile uint32_t *)(mem + s_sem_va) = param;
-@@ -4652,9 +5075,15 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4540,8 +4994,14 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+         s_gpu.min_x = s_gpu.min_y = 1e30f;
+         s_gpu.max_x = s_gpu.max_y = -1e30f;
+     }
+-    if (subch == 0)                        /* the 3D class's register file */
+-        s_reg[(method & 0x1FFCu) / 4] = param;
++    if (subch == 0) {                      /* the 3D class's register file */
++        uint32_t m = method & 0x1FFCu;
++        if (s_reg[m / 4] != param) {
++            s_reg[m / 4] = param;
++            if (reg_is_state(m))
++                nv2a_state_gen++;
++        }
++    }
+     /* Bring-up: the first parameters each surface method carries. A wrong
+      * pitch or clip is indistinguishable from a method never arriving unless
+      * the values are visible. */
+@@ -4652,9 +5112,15 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
              fprintf(stderr, "[FTRACE] color offset -> %08X%c", param, 10);
          s_gpu.color_offset = param;
          break;
@@ -4257,7 +4538,7 @@ index fa82d87..e710429 100644
      case NV097_SET_BLEND_ENABLE:
          s_gpu.blend_enable = param;
          break;
-@@ -4675,10 +5104,16 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4675,10 +5141,16 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          s_gpu.rc_seen = 1;
          break;
      case 0x1E70: s_gpu.rc.stage_program = param; break;
@@ -4274,7 +4555,13 @@ index fa82d87..e710429 100644
      case 0x033C: s_gpu.alpha_func = param; break;
      case 0x0340: s_gpu.alpha_ref = param; break;
      case 0x02A4: s_gpu.fog_enable = param; break;
-@@ -4723,7 +5158,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4718,12 +5190,13 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+         s_gpu.blend_dfactor = param;
+         break;
+     case NV097_CLEAR_SURFACE:
++        nv2a_state_gen++;
+         if (s_ftrace == 2)
+             fprintf(stderr, "[FTRACE] clear %X surf %08X %ux%u colour %08X%c",
                      param, s_gpu.color_offset, s_gpu.clip_w, s_gpu.clip_h,
                      s_gpu.clear_color, 10);
          clear_surface(param);
@@ -4283,7 +4570,27 @@ index fa82d87..e710429 100644
              zbuf_clear();
          break;
  
-@@ -4797,8 +5232,89 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4737,11 +5210,14 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+             /* Three ways a batch can have arrived, and only one is in use at
+              * a time: vertices completed by SET_VERTEX4F, a payload written
+              * with INLINE_ARRAY, or indices into the title's own arrays. */
+-            if (s_gpu.imm_count)
+-                draw_immediate();
+-            else if (s_gpu.inline_count)
+-                draw_inline_array();
+-            else
++            if (s_gpu.imm_count || s_gpu.inline_count) {
++                nv2a_state_gen++;       /* an attribute table of its own */
++                if (s_gpu.imm_count)
++                    draw_immediate();
++                else
++                    draw_inline_array();
++                nv2a_state_gen++;
++            } else
+                 draw_primitive();
+             s_gpu.prim = 0;
+             s_gpu.inline_count = 0;
+@@ -4797,8 +5273,89 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
           * the method and value are latched, the graphics interrupt raised,
           * and this thread stops until the title's handler acknowledges.
           * XDK 3925 needs it: its flips are queued by that handler. */
@@ -4374,7 +4681,7 @@ index fa82d87..e710429 100644
          if (!nv2a_pb_exec_flip_pacing()) {
              if (!imm_vertex_method(method, param))
                  note_unhandled(method, param);   /* as before the hold */
-@@ -4875,6 +5391,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4875,6 +5432,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
              uint32_t pitch = s_gpu.drawn_offset ? s_gpu.drawn_pitch
                                                  : s_gpu.pitch;
              if (done) {
@@ -4383,6 +4690,17 @@ index fa82d87..e710429 100644
                  xbox_FramebufferWindowSet(dma_resolve(done), pitch);
                  xbox_FramebufferWindowSetAA(s_gpu.aa_sy > 1.5f ? 2 : 1);
                  xbox_FramebufferWindowPresent(dma_resolve(done), pitch);
+@@ -5049,7 +5608,9 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+             if (a->size == 7)                   /* SIZE_3W */
+                 a->size = 3;
+             a->stride = (param >> 8)  & 0xFF;
+-        } else if (!imm_vertex_method(method, param)) {
++        } else if (imm_vertex_method(method, param)) {
++            nv2a_state_gen++;
++        } else {
+             note_unhandled(method, param);
+         }
+         break;
 diff --git a/src/kernel/nv2a_pb_scan.c b/src/kernel/nv2a_pb_scan.c
 index a339477..2a9ccf1 100644
 --- a/src/kernel/nv2a_pb_scan.c
@@ -4455,7 +4773,7 @@ index a339477..2a9ccf1 100644
              pb_flow(at, w, target);
              s_get = target;
 diff --git a/src/kernel/nv2a_vsh_interp.c b/src/kernel/nv2a_vsh_interp.c
-index 7a90041..5c26b2d 100644
+index 7a90041..11834a5 100644
 --- a/src/kernel/nv2a_vsh_interp.c
 +++ b/src/kernel/nv2a_vsh_interp.c
 @@ -30,6 +30,7 @@
@@ -4466,7 +4784,72 @@ index 7a90041..5c26b2d 100644
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
-@@ -196,6 +197,25 @@ static void dump_program(uint32_t start)
+@@ -43,6 +44,7 @@ static int      s_const_trace = -1;      /* RECOMP_VSH_DUMP: constant traffic */
+ /* Changes whenever the program memory or the start slot does, so the decoded
+  * copy below knows when to decode again. */
+ static uint32_t s_program_revision;
++extern uint32_t nv2a_state_gen;         /* counts changes to a batch's state (nv2a_pb_exec.c) */
+ 
+ static int vsh_dump_enabled(void)
+ {
+@@ -68,7 +70,7 @@ void nv2a_vsh_program_word(uint32_t word)
+ {
+     if (s_load_slot < NV2A_VSH_SLOTS) {
+         s_program[s_load_slot][s_load_word] = word;
+-        s_program_revision++;
++        s_program_revision++; nv2a_state_gen++;
+     }
+     if (++s_load_word == 4) {
+         s_load_word = 0;
+@@ -80,7 +82,7 @@ void nv2a_vsh_set_start_slot(uint32_t slot)
+ {
+     if (s_start_slot != slot) {
+         s_start_slot = slot;
+-        s_program_revision++;
++        s_program_revision++; nv2a_state_gen++;
+     }
+ }
+ void nv2a_vsh_set_cxt_write(uint32_t enable) { s_cxt_write = enable; }
+@@ -93,10 +95,21 @@ void nv2a_vsh_set_constant_load(uint32_t index)
+         fprintf(stderr, "  [VSH] constant load -> c[%u]\n", index);
+ }
+ 
++/* One word of the constant file; the same value again is not a change. */
++static void const_store(uint32_t index, uint32_t comp, uint32_t word)
++{
++    uint32_t was;
++    memcpy(&was, &s_const[index][comp], 4);
++    if (was != word) {
++        memcpy(&s_const[index][comp], &word, 4);
++        nv2a_state_gen++;
++    }
++}
++
+ void nv2a_vsh_constant_word(uint32_t word)
+ {
+     if (s_const_load < NV2A_VSH_CONSTANTS)
+-        memcpy(&s_const[s_const_load][s_const_word], &word, 4);
++        const_store(s_const_load, s_const_word, word);
+     else if (vsh_dump_enabled()) {
+         static int warned;
+         if (warned++ < 8)
+@@ -121,13 +134,14 @@ void nv2a_vsh_set_constant(uint32_t index, const float v[4])
+ {
+     if (index < NV2A_VSH_CONSTANTS)
+         memcpy(s_const[index], v, sizeof s_const[index]);
++    nv2a_state_gen++;
+ }
+ 
+ void nv2a_vsh_set_instruction(uint32_t slot, const uint32_t words[4])
+ {
+     if (slot < NV2A_VSH_SLOTS) {
+         memcpy(s_program[slot], words, sizeof s_program[slot]);
+-        s_program_revision++;
++        s_program_revision++; nv2a_state_gen++;
+     }
+ }
+ 
+@@ -196,6 +210,25 @@ static void dump_program(uint32_t start)
      fflush(stderr);
  }
  
@@ -4492,7 +4875,16 @@ index 7a90041..5c26b2d 100644
  const float *nv2a_vsh_constant(uint32_t index)
  {
      return s_const[index < NV2A_VSH_CONSTANTS ? index : 0];
-@@ -305,6 +325,28 @@ float nv2a_vsh_rcc(float x)
+@@ -204,7 +237,7 @@ const float *nv2a_vsh_constant(uint32_t index)
+ void nv2a_vsh_constant_component(uint32_t index, uint32_t comp, uint32_t word)
+ {
+     if (index < NV2A_VSH_CONSTANTS && comp < 4)
+-        memcpy(&s_const[index][comp], &word, 4);
++        const_store(index, comp, word);
+ }
+ 
+ /* ---- execution ----------------------------------------------------------- */
+@@ -305,6 +338,28 @@ float nv2a_vsh_rcc(float x)
      return f;
  }
  
@@ -4521,7 +4913,7 @@ index 7a90041..5c26b2d 100644
  static vec4 run_ilu(uint32_t op, vec4 c)
  {
      float x = c.v[0];
-@@ -317,7 +359,7 @@ static vec4 run_ilu(uint32_t op, vec4 c)
+@@ -317,7 +372,7 @@ static vec4 run_ilu(uint32_t op, vec4 c)
      case 4: r = splat(1.0f / sqrtf(fabsf(x))); break;           /* rsq */
      case 5: {                                                  /* exp */
          float fl = floorf(x);
@@ -4530,7 +4922,7 @@ index 7a90041..5c26b2d 100644
          break;
      }
      case 6: {                                                  /* log */
-@@ -510,6 +552,169 @@ static void dec_program(void)
+@@ -510,6 +565,169 @@ static void dec_program(void)
      s_dec_valid = 1;
  }
  

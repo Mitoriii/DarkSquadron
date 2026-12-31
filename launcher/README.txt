@@ -52,6 +52,18 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 56
+- After a won mission the game could stay on the loading notice for good: the graphics
+  driver had not answered while the process of the mission was still closing. The next
+  screen now waits for that process to be gone and brings the driver up first. If a
+  start still does not reach its first picture, the game starts that screen again by
+  itself after a few seconds (and log.txt says where it was stuck).
+- Destroying something big costs far less: an explosion doubles the number of pieces to
+  draw, and each one was prepared from nothing. Those drawn like the one before are now
+  drawn with it.
+- The shaders a level needs are kept in the folder shaders and built while it loads,
+  no longer in the middle of the first explosion. Delete the folder and it is made again.
+
 New in trial 55
 - The main menu shows a film of the Empire in place of the still pictures: 40 seconds,
   in a loop. It is menu\video.mjpeg; take that file away and the pictures are back.

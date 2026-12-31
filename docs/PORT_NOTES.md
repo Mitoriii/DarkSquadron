@@ -586,6 +586,25 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   is within `GUARD_R` of one, `guard` gives one X-wing at a time a pass of `PASS_TIME` seconds at him, then
   `PASS_REST` seconds of rest. Its hits count 25 %, the other X-wings' 10 %.
 
+## Cost of a batch, and starts that hang (trial 56)
+
+- A player's log: 8,000 batches a frame in First Strike, up to 18,700 while a balloon explodes, 58 ms a
+  frame, 40 of them preparing batches. Nine out of ten were then merged with the one before.
+- `nv2a_state_gen` (nv2a_pb_exec.c) counts every change to what a batch is drawn with: a register that gets
+  another value (`reg_is_state`), a constant, a program word, an immediate attribute, a clear. The same count
+  as for the batch before, and no GL state call since (`s_cg_touch`): `nvgl_draw_program` skips the set-up
+  (`s_same`). `RECOMP_GL_SAME=0` turns that off, `=2` checks it against the full set-up (none may be wrong).
+  `nvgl_fetch_column` reads one vertex array at a time.
+- `RECOMP_GL_SHADER_CACHE=<file>`: vertex programs (GLSL text) and program keys of earlier runs, built when the
+  context comes up. main.c names it after the level: `shaders\<level>.bin`. It holds code translated from
+  the game: never in this repository.
+- Every level and screen is a new process. Once, after a win, the new one hung for good in the creation of its
+  GL context (the same log comes out with `RECOMP_GL_TEST_HANG=1`). `ds_graphics_first()` in main.c waits for
+  the process before it (`DS_PARENT_PID`) and makes a context first, before any other thread runs. The
+  watchdog starts the process again when no first frame comes: 6 s inside the driver, else 10, then 20; twice
+  at the most (`DS_START_TRY`, test with `DS_TEST_START_HANG=1`).
+- `DS_PROF=<from>,<for>`: samples the busiest thread (`DS_PROF_THREAD=<n>` another one) and logs where it was.
+
 ## Cutscenes (trial 46)
 
 - The prototype has no mission cutscene. It has cameras for its trailer: `ds_cam1` to `ds_cam7` and

@@ -525,6 +525,87 @@ static void wd_report(const char *what)
     wd_out("[WATCHDOG] end of report\r\n");
 }
 
+/* A start that never reaches its first frame is tried again: the game is a
+ * new process for every level and screen, and once in a while the graphics
+ * driver does not answer while the one before is still closing (seen after a
+ * mission was won, with the loading notice left on the screen for good). The
+ * command line, the environment and game\startlvl.txt are still those of
+ * this start, so the same screen comes up. Twice at the most. */
+static volatile LONG s_wd_step;         /* where the start is, for the log */
+static void wd_start_again(void)
+{
+    STARTUPINFOA si; PROCESS_INFORMATION pi;
+    char exe[MAX_PATH], buf[96];
+    const char *e = getenv("DS_START_TRY");
+    int n = e ? atoi(e) : 0;
+
+    if (n >= 2 || !GetModuleFileNameA(NULL, exe, sizeof exe))
+        return;
+    snprintf(buf, sizeof buf, "%d", n + 1);
+    SetEnvironmentVariableA("DS_START_TRY", buf);
+    snprintf(buf, sizeof buf, "[START] no first frame (step %ld): starting again, try %d\r\n", (long)s_wd_step, n + 2);
+    wd_out(buf);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (CreateProcessA(exe, GetCommandLineA(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
+        TerminateProcess(GetCurrentProcess(), 0);
+}
+
+/* Before the game's own threads run: wait for the process that started this
+ * one to be gone, then bring the graphics driver up once from this thread,
+ * with a window that is never shown. The renderer makes its own context later
+ * and finds the driver loaded and the card free. */
+static void ds_graphics_first(void)
+{
+    char pid[32] = "", me[32];
+    DWORD t0 = GetTickCount(), t1;
+    HWND w; HDC dc; HGLRC rc; PIXELFORMATDESCRIPTOR pfd; int pf;
+
+    GetEnvironmentVariableA("DS_PARENT_PID", pid, sizeof pid);
+    snprintf(me, sizeof me, "%lu", (unsigned long)GetCurrentProcessId());
+    SetEnvironmentVariableA("DS_PARENT_PID", me);
+    s_wd_step = 1;
+    if (pid[0]) {
+        HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)strtoul(pid, NULL, 10));
+        if (h) {
+            WaitForSingleObject(h, 3000);
+            CloseHandle(h);
+        }
+    }
+    t1 = GetTickCount();
+    if (!getenv("RECOMP_GL") || getenv("DS_NO_GL_FIRST"))
+        return;
+    s_wd_step = 2;
+    if (getenv("DS_TEST_START_HANG") && !getenv("DS_START_TRY"))
+        Sleep(INFINITE);
+    w = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 16, 16, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    dc = w ? GetDC(w) : NULL;
+    memset(&pfd, 0, sizeof pfd);
+    pfd.nSize = sizeof pfd; pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA; pfd.cColorBits = 32;
+    s_wd_step = 3;
+    pf = dc ? ChoosePixelFormat(dc, &pfd) : 0;
+    s_wd_step = 4;
+    if (pf && SetPixelFormat(dc, pf, &pfd)) {
+        s_wd_step = 5;
+        rc = wglCreateContext(dc);
+        s_wd_step = 6;
+        if (rc) {
+            wglMakeCurrent(dc, rc);
+            wglMakeCurrent(NULL, NULL);
+            wglDeleteContext(rc);
+        }
+    }
+    s_wd_step = 7;
+    if (dc) ReleaseDC(w, dc);
+    if (w) DestroyWindow(w);
+    s_wd_step = 8;
+    fprintf(stderr, "[START] graphics driver ready in %lu ms (waited %lu ms for the last process)\n",
+            (unsigned long)(GetTickCount() - t1), (unsigned long)(t1 - t0));
+    fflush(stderr);
+}
+
 static DWORD WINAPI wd_thread(LPVOID arg)
 {
     unsigned limit = (unsigned)(uintptr_t)arg, still = 0, reports = 0, up = 0;
@@ -532,6 +613,8 @@ static DWORD WINAPI wd_thread(LPVOID arg)
     unsigned test_at = t ? (unsigned)atoi(t) : 0;
     long last = ds_frame_beat;
     int reported = 0;
+    const char *again = getenv("DS_START_TRY");
+    unsigned first = again ? 20 : 10;       /* s: twice as patient the second time */
     char line[96];
 
     for (;;) {
@@ -542,6 +625,15 @@ static DWORD WINAPI wd_thread(LPVOID arg)
         if (test_at && up == test_at)
             wd_report("report asked for with DS_WATCHDOG_TEST");
         now = ds_frame_beat;
+        if (!last && now) {
+            snprintf(line, sizeof line, "[START] first frame after %u s\r\n", up);
+            wd_out(line);
+            SetEnvironmentVariableA("DS_START_TRY", NULL);
+        }
+        if (!now && (up == first || (up == 6 && !again && s_wd_step < 8))) {
+            wd_report("the start has not come to a first frame");
+            wd_start_again();
+        }
         if (now != last) {
             if (reported) {
                 snprintf(line, sizeof line, "[WATCHDOG] frames are coming again (frame %ld)\r\n", now);
@@ -562,12 +654,68 @@ static DWORD WINAPI wd_thread(LPVOID arg)
     return 0;
 }
 
+/* DS_PROF=<from>,<for> (seconds after the start): where the busiest thread of the
+ * process spends its time, sampled every millisecond; the log gets the most
+ * frequent places (exe+offset, 64 bytes each). tools/dev/sym.py names them. */
+static DWORD WINAPI prof_thread(LPVOID arg)
+{
+    static struct { DWORD id; ULONGLONG t; } th[WD_THREADS];
+    static DWORD64 at[8192]; static unsigned hits[8192];
+    unsigned from = 0, len = 5, i, k, n = 0, got = 0, best = 0, nth = 0; ULONGLONG top = 0;
+    THREADENTRY32 te; HANDLE snap, h; char line[160]; DWORD64 base = (DWORD64)(uintptr_t)GetModuleHandleA(NULL);
+
+    sscanf((const char *)arg, "%u,%u", &from, &len);
+    Sleep(from * 1000);
+    snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    te.dwSize = sizeof te;
+    if (Thread32First(snap, &te))
+        do if (te.th32OwnerProcessID == GetCurrentProcessId() && nth < WD_THREADS) th[nth++].id = te.th32ThreadID;
+        while (Thread32Next(snap, &te));
+    CloseHandle(snap);
+    for (k = 0; k < 2; k++) {
+        for (i = 0; i < nth; i++) {
+            FILETIME c, e, kt, ut; ULONGLONG t = 0;
+            h = OpenThread(THREAD_QUERY_INFORMATION, FALSE, th[i].id);
+            if (h && GetThreadTimes(h, &c, &e, &kt, &ut)) t = ((ULONGLONG)ut.dwHighDateTime << 32) + ut.dwLowDateTime;
+            if (h) CloseHandle(h);
+            if (k && t - th[i].t > top) { top = t - th[i].t; best = i; }
+            th[i].t = t;
+        }
+        if (!k) Sleep(1000);
+    }
+    { const char *w = getenv("DS_PROF_THREAD"); if (w) best = (unsigned)atoi(w); }
+    h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, th[best].id);
+    for (i = 0; h && i < len * 1000; i++) {
+        CONTEXT ctx; DWORD64 pc;
+        Sleep(1);
+        ctx.ContextFlags = CONTEXT_CONTROL;
+        if (SuspendThread(h) == (DWORD)-1) break;
+        k = GetThreadContext(h, &ctx); ResumeThread(h);
+        if (!k) continue;
+        got++; pc = (ctx.Rip - base) >> 6;
+        for (k = 0; k < n && at[k] != pc; k++) ;
+        if (k == n) { if (n == 8192) continue; at[n++] = pc; }
+        hits[k]++;
+    }
+    snprintf(line, sizeof line, "[PROF] thread %u: %u samples, %u places\r\n", best, got, n); wd_out(line);
+    for (i = 0; i < 400; i++) {
+        unsigned m = 0;
+        for (k = 1; k < n; k++) if (hits[k] > hits[m]) m = k;
+        if (!n || !hits[m]) break;
+        snprintf(line, sizeof line, "[PROF] %u exe+0x%llX\r\n", hits[m], (unsigned long long)(at[m] << 6)); wd_out(line);
+        hits[m] = 0;
+    }
+    return 0;
+}
+
 static void ds_watchdog_start(void)
 {
     const char *e = getenv("DS_WATCHDOG_SECS");
     unsigned secs = e && *e ? (unsigned)atoi(e) : 4;
     HANDLE h;
 
+    if (getenv("DS_PROF"))
+        CreateThread(NULL, 0, prof_thread, (LPVOID)getenv("DS_PROF"), 0, NULL);
     if (!secs && !getenv("DS_WATCHDOG_TEST"))
         return;
     h = CreateThread(NULL, 0, wd_thread, (LPVOID)(uintptr_t)secs, 0, NULL);
@@ -848,6 +996,21 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
          * than when the game sets its display mode a few seconds in: a level
          * change from the menu then looks like one window that reloads. */
         extern void xbox_FramebufferWindowStart(void);
+        {
+            /* The shaders each level turned out to need, built before its
+             * first picture from then on (nv2a_gl.inc). */
+            char lv[64] = "", path[96]; int i;
+            FILE *lf = fopen("game\\startlvl.txt", "r");
+            if (lf) { if (!fgets(lv, sizeof lv, lf)) lv[0] = 0; fclose(lf); }
+            for (i = 0; lv[i]; i++)
+                if (!((lv[i] >= '0' && lv[i] <= '9') || (lv[i] >= 'a' && lv[i] <= 'z') || (lv[i] >= 'A' && lv[i] <= 'Z')))
+                    lv[i] = lv[i] == '\n' || lv[i] == '\r' ? 0 : '-';
+            CreateDirectoryA("shaders", NULL);
+            snprintf(path, sizeof path, "shaders\\%s.bin", lv[0] ? lv : "city");
+            if (!getenv("DS_NO_SHADER_FILE"))
+                _putenv_s("RECOMP_GL_SHADER_CACHE", path);
+        }
+        ds_graphics_first();
         xbox_FramebufferWindowStart();
     }
 

@@ -16,3 +16,5 @@ launcher/menu/background.png
 launcher/menu/scene*.png
 # The bridge: data of another build of the game
 *.pak
+# The shaders the game builds as it runs, written in code translated from it
+shaders/
