@@ -2194,7 +2194,7 @@ static void frame(void)
         }
         if (rem <= 0 && left > 0) { said_n = 0; radio(p->late, now); results(0, p->late ? p->late : "Out of time", now); return; }
         sprintf(b, "%d:%02d", (int)rem / 60, (int)rem % 60);
-        line(DS_LINE_CLOCK, b);
+        line(DS_LINE_CLOCK, M.id == 0 ? "" : b);        /* First Strike: the radio warns, no clock */
     } else if (p->kind == K_WAIT && (p->radius <= 0 || M.inside)) {
         char b[32]; int rem = left;
         sprintf(b, "%d:%02d", rem / 60, rem % 60);

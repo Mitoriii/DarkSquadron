@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 51, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 52, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -27,7 +27,7 @@ The best medal of each mission is kept in game\campaign.txt.
  1 First Strike     TIE Fighter, the city. Destroy the four sensor balloons
                     (their guns shoot back), shoot down four X-wings, then
                     stop three corvettes before one is out of reach
-                    (the clock shows how long the first still needs).
+                    (the radio warns you half a minute before).
  2 Hammer Fall      TIE Bomber. Bomb the five turbolasers east of the city: fly
                     level over them and release with B. Then three X-wings,
                     and two armed balloons to bring down within 3 minutes.
@@ -52,11 +52,15 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 52
+- First Strike no longer shows a clock during the corvettes' climb. The radio still
+  warns you about half a minute before one is out of reach.
+
 New in trial 51
 - First Strike: the X-wings no longer hunt you. They stay above the city, fly after
   the other TIEs and fire at them, never at you.
 - First Strike: the corvettes climb a third faster. As soon as one of them is high
-  enough in the sky, the mission is lost. The clock counts down to that moment.
+  enough in the sky, the mission is lost.
 - Game Over: a lost mission now ends on the prototype's own Game Over screen, with
   its music. It was still in the program, but nothing led to it any more. The
   mission starts again after it. All eight missions have it.
