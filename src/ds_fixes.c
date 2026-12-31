@@ -2231,11 +2231,14 @@ static void pad_layout(int pad, uint8_t *r)
         r[2] &= 0xF0;
     }
 }
+/* The Game Over and victory screens (ds_gameover.c), which wait for A: START, Enter on the keyboard, does too. */
+static void pad_page(int pad, uint8_t *r) { if (pad == 0 && r[2] & 0x10) r[4] = 255; }
 void ds_pad_init(void)
 {
     const char *e = getenv("DS_PAD_LAYOUT");
-    extern int ds_bridge_on, ds_gameover_on;    /* nothing flies there: the pad as it is */
-    if ((!e || atoi(e)) && !ds_bridge_on && !ds_gameover_on) xbox_PadLayout = pad_layout;
+    extern int ds_bridge_on;                    /* nothing flies there: the pad as it is */
+    if (getenv("DS_GAMEOVER") && atoi(getenv("DS_GAMEOVER"))) xbox_PadLayout = pad_page;
+    else if ((!e || atoi(e)) && !ds_bridge_on) xbox_PadLayout = pad_layout;
 }
 
 /* The outside camera. sub_0003B380 gives the picture's camera its matrix (stack:

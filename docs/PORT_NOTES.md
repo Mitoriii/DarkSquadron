@@ -535,14 +535,15 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 
 - `src/ds_voice.c`, `tune_*`: one thread mixes `music\mission-<n>.ogg` and `music\pause.ogg`. The
   menu is open while the byte at 0x9ED571 is not 0. `DS_MUSIC_VOLUME` (0.62), `DS_MUSICLOG=1`.
-- The music itself is not in this repository: put your own files in `launcher/music`.
+- `launcher/music` holds `mission-1.ogg` and `pause.ogg`, made for this port with a music generator.
+  A `mission-2.ogg` to `mission-8.ogg` put there is installed too.
 - Trial 51: nothing hunts the player in First Strike. `hunters_tick()` is gone; `patrol_tick()` flies the
   X-wings itself (place and matrix written every frame, 78 units a second, 36 degrees a second at most)
   within 1050 units of the city's centre, each towards a wingman (type 138), whose id it writes in +0x3A0.
   The game still does the firing.
 - Trial 51: the convoy is lost when a corvette passes y 1150 (`convoy_left()`, `DS_ORBIT=y` to try another).
 
-## Combat area and Game Over (trial 51)
+## Combat area, Game Over and victory (trials 51 and 53)
 
 - The player manager ([0x9EB95C]) holds two boxes: inner, least +0x410C and most +0x4118; outer, +0x4124
   and +0x4130 (x, y, z). `sub_002A8F60` sets them; the levels leave them at 99999. Crossing the outer one
@@ -553,6 +554,12 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   state 0x2B is "game over": title, music `mus_game_over`, then 0x2A, the figures of a mission.
   `src/ds_gameover.c` starts it in a process of its own (`DS_GAMEOVER=1`), sends its first change of state
   to 0x2B and starts the mission again when 0x2A comes.
+- Trial 53: state 0x28 is "mission successful": title, music, then 0x2A too, which waits for A. A won
+  mission opens it (`DS_GAMEOVER=2`, its figures in `DS_RESULT="time kills shots hits lost prestige
+  medal"`). The texts of the page are records of 0x6C at [[fe+4]+0x48], counted at [fe+0x10]+0x55:
+  mission, heading, labels, figures, next medal's figures, its heading, medal, points, upgrades, score.
+  `sub_003B2AE0` is let run, then `sub_0006EDD0` replaces them. Data +0x3678 is the medal: 1 none, 2 to
+  4 bronze to gold. Characters 1, 2 and 3 in a text are its colours.
 
 ## Cutscenes (trial 46)
 

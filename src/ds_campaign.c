@@ -397,6 +397,7 @@ static const ds_mission_t missions[] = {
 enum { S_OFF, S_WAIT, S_RUN, S_WON, S_LOST };
 static struct {
     int on, log, id, state, phase;
+    float r_t; int r_kills, r_shots, r_hits, r_lost, r_prestige, r_medal;      /* a won mission's figures, for ds_gameover.c */
     float t_phase, t_card, t_radio, t_over, t_nav;
     unsigned k_any[512], k_player[512];         /* destroyed since the mission began: by anyone, by the player */
     unsigned base_any, base_player;             /* the phase's type, counted when the phase began */
@@ -518,6 +519,17 @@ int ds_campaign_info(int i, const char **name, const char **brief, const char **
     if (i < 0 || i >= N_MISSIONS) return 0;
     *name = missions[i].label; *brief = missions[i].brief; *craft = i < (int)(sizeof ride / sizeof ride[0]) ? ride[i] : "";
     *medal = best[i].done ? best[i].medal : -1; *t = best[i].t;
+    return 1;
+}
+/* What medal 1 to 3 takes; lost = -1: any number of craft. */
+int ds_campaign_goal(int i, int medal, float *t, int *kills, int *lost)
+{
+    const ds_mission_t *m;
+    if (i < 0 || i >= N_MISSIONS) return 0;
+    m = &missions[i];
+    *t = medal == 3 ? m->t_gold : medal == 2 ? m->t_silver : m->t_bronze;
+    *kills = medal == 3 ? m->k_gold : medal == 2 ? m->k_silver : m->k_bronze;
+    *lost = medal == 3 ? 0 : medal == 2 ? 1 : -1;
     return 1;
 }
 int ds_campaign_menu(const char **labels, const char **contents, const char **envs, int max, int *current)
@@ -2067,6 +2079,8 @@ static int none_left(const ds_mission_t *m, const ds_phase_t *p, float now)
 
 static void clear_card(void) { int i; for (i = DS_LINE_TITLE; i <= DS_LINE_MEDAL; i++) line(i, ""); }
 
+extern void ds_gameover_open(int mission);
+extern void ds_victory_open(int mission, float t, int kills, int shots, int hits, int lost, int prestige, int medal);
 static void results(int won, const char *why, float now)
 {
     const ds_mission_t *m = &missions[M.id];
@@ -2093,9 +2107,14 @@ static void results(int won, const char *why, float now)
         line(DS_LINE_MEDAL, medals[medal]);
         ds_line_colour(DS_LINE_MEDAL, tint[medal][0], tint[medal][1], tint[medal][2]);
     }
-    if (won) record_save(M.id, medal, t);
+    if (won) {                                  /* the figures have a screen of their own, which follows: ds_gameover.c */
+        record_save(M.id, medal, t);
+        clear_card();
+        M.r_t = t; M.r_kills = (int)kills; M.r_shots = (int)shots; M.r_hits = (int)hits; M.r_lost = (int)lost;
+        M.r_prestige = (int)MEM32(PROFILE + 4); M.r_medal = medal;
+    }
     M.state = won ? S_WON : S_LOST;
-    M.t_over = now + (won ? 15.0f : 7.0f);
+    M.t_over = now + (won ? 2.5f : 7.0f);
     fprintf(stderr, "[CAMPAIGN] %s: %s%s%s | time %d:%02d, enemies %u, shots %u, hits %u, lives lost %u, prestige %d%s%s\n", m->title, won ? "MISSION COMPLETE" : "MISSION FAILED",
             won ? "" : ", ", won ? "" : why, (int)t / 60, (int)t % 60, kills, shots, hits, lost, (int)MEM32(PROFILE + 4), won ? ", " : "", won ? medals[medal] : "");
     fflush(stderr);
@@ -2127,13 +2146,12 @@ static void frame(void)
         return;
     case S_WON:
     case S_LOST:
+        if (M.state == S_WON && now < M.t_over + 12.0f && (said_n || now < said_until)) return;     /* the last words first */
         if (now >= M.t_over) {
-            int next = M.state == S_WON ? (M.id + 1) % N_MISSIONS : M.id;
             M.t_over = now + 3600.0f;           /* once */
             ds_game_music_end();
-            if (M.state == S_WON && M.id == N_MISSIONS - 1 && ds_goto_menu("campaign complete")) return;
-            if (M.state == S_LOST) { extern void ds_gameover_open(int mission); ds_gameover_open(next); return; }     /* ds_gameover.c, then the mission again */
-            ds_goto_mission(next, M.state == S_WON ? "mission complete" : "mission failed");
+            if (M.state == S_LOST) ds_gameover_open(M.id);      /* then the mission again */
+            else ds_victory_open(M.id, M.r_t, M.r_kills, M.r_shots, M.r_hits, M.r_lost, M.r_prestige, M.r_medal);       /* then the next one */
         }
         return;
     case S_RUN:
