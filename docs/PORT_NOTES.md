@@ -511,6 +511,8 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - `menu\bridge.pak` (`tools/make_bridge.py`) keeps the 25 MB of those files that the screen reads,
   found with `RECOMP_READLOG=<file>`. The first START writes them back at their places in sparse
   files. It is game data: not in this repository. Without it, START lists the missions.
+  The installer makes it from the player's own Trilogy folder (`tools/bridge_from_trilogy.py`): the
+  places and SHA-256 of what to keep are in `tools/bridge_blocks.json`, the result is the same file.
 - Object of `FElevelSelectImperial`: +0x08 the hologram shown, +0x0C title, +0x1C list of craft, +0x44
   closing, +0x45 closed, +0x46 closed with B, +0x48 input, +0x52 the list of craft is up, +0xB4 and
   +0xB8 hologram shown and chosen, +0xBC the last, +0xC0 progress of a turn, +0xC4 their angles, +0xD8

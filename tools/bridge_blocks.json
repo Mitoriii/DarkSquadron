@@ -1,0 +1,15 @@
+{
+ "levels": ["frontend", "hangarImperial", "trilogy_vader_01_DS1", "trilogy_vader_02_Yavin", "trilogy_vader_03_Hoth", "trilogy_vader_04_Endor", "trilogy_vader_05_HothFlight"],
+ "files": [
+  {"name": "RSFrontendVideos.vid", "size": 3547680, "sha256": "848917fd761c8ab09ce1616f0abaeabbcf4d5c968b343b61c20e9cde788b08ce", "blocks": [[0, 3547680]]},
+  {"name": "bData.pool", "size": 72516448, "sha256": "665bf69abed0373481f33f1778061556724d058db1fa0955b094cbc7aa4c53dd", "blocks": [[0, 45056], [524288, 102400], [1568768, 241664], [6856704, 524288], [8110080, 8192], [8458240, 8192], [9515008, 151552], [14331904, 671744], [15077376, 987136]]},
+  {"name": "bootData.data", "size": 569024, "sha256": "6fa05ac26c85dfaac1934ff9ae4c232b1068989891ff51a9a810faf33b6bd3f8", "blocks": [[0, 569024]]},
+  {"name": "bootData.dir", "size": 918, "sha256": "81bf4dfbdf4ed4ed624ff1d12ea91332a13a52d49eb9fbe0cc366fcd5b2454c9", "blocks": [[0, 918]]},
+  {"name": "data.dat", "size": 110749504, "sha256": "ab3e34b60807dfcc4587f30cf33d04c7f6103df776eedfa90a9085471c44ecc5", "blocks": [[0, 114688], [204800, 4096], [37699584, 131072], [48246784, 57344], [50745344, 61440], [52412416, 57344], [69804032, 671744], [84627456, 8388608], [93016064, 368640], [105185280, 921600], [110686208, 63296]]},
+  {"name": "data.dir", "size": 17139, "sha256": "6a179cd50eacc9d913863b57293ea8003ba4572ea0a43af701aaf8a88a613664", "blocks": [[0, 17139]]},
+  {"name": "gTexPool.cData", "size": 253889952, "sha256": "9a58b6af0e7a3fc8554ea3faa4f94adba3fa4497aef420a395b019626ebd4f73", "blocks": [[0, 20480], [9490432, 94208], [64102400, 569344], [65118208, 1236992], [73416704, 565248], [75112448, 118784], [105078784, 1572864], [107220992, 1486848]]},
+  {"name": "lvlPack00.dat", "size": 28511456, "sha256": "0aa8025b83aeaf94de47d3ac9133dfcd618b9446e958ff42572ab4b9afcddb6e", "blocks": [[0, 458752], [7118848, 1544192], [28499968, 11488]]},
+  {"name": "lvlPack00.dir", "size": 6127, "sha256": "fd4aebe305434b9a9a233bab3a15303b5b51e3e5e5bcbb31a40c0d5bf3a79ab4", "blocks": [[0, 6127]]},
+  {"name": "resource.inf", "size": 1088, "sha256": "3ec5e9ccd95de10f0cbcf116d13f7c1238fbb896b190633d93f8892d2653b8eb", "blocks": [[0, 1088]]}
+ ]
+}

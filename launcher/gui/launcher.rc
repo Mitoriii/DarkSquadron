@@ -1,0 +1,6 @@
+#include <windows.h>
+1 ICON "launcher.ico"
+1 24 "launcher.manifest"
+FONT_MEDIUM RCDATA "fonts/Rajdhani-Medium.ttf"
+FONT_BOLD   RCDATA "fonts/Rajdhani-Bold.ttf"
+LOGO        RCDATA "../menu/logo.png"

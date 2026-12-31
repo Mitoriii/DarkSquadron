@@ -20,7 +20,7 @@ def run(cmd, cwd=None):
     return p.returncode, p.stdout.decode('utf-8', 'replace')
 
 
-def build(xdir, gdir, out, cc='gcc', ar='ar', jobs=0, say=print):
+def build(xdir, gdir, out, cc='gcc', ar='ar', jobs=0, say=print, count=lambda done, of: None):
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, 'build_recipe.json')) as f:
         recipe = json.load(f)
@@ -65,13 +65,17 @@ def build(xdir, gdir, out, cc='gcc', ar='ar', jobs=0, say=print):
 
     def one(step):
         src, obj, flags = step
-        code, text = run([cc] + flags + ['-o', obj, '-c', src])
+        code, text = run([cc] + flags + ['-o', obj + '.part', '-c', src])
         done[0] += 1
+        count(done[0], len(todo))
         if code:
             failed.append((src, text))
-            if os.path.exists(obj):
-                os.remove(obj)
-        elif done[0] % 20 == 0 or done[0] == len(todo):
+            for f in (obj, obj + '.part'):
+                if os.path.exists(f):
+                    os.remove(f)
+            return
+        os.replace(obj + '.part', obj)      # only whole object files under that name, even if the installer is stopped
+        if done[0] % 20 == 0 or done[0] == len(todo):
             say('  %d of %d' % (done[0], len(todo)))
     with ThreadPoolExecutor(jobs) as pool:
         list(pool.map(one, todo))

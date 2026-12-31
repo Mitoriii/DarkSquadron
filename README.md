@@ -16,17 +16,30 @@ your machine, from your own copy of the prototype.
 
 - Your own copy of the prototype: `darksquadron_prototype.xbe` and its `data` folder
   (SHA-256 of the executable: `3541693f…6645e269`; the installer checks it).
+- Optional: your own copy of the "Trilogy" build (`bData.pool`, `gTexPool.cData`,
+  `lvlPack00` to `lvlPack13`...). With it, START opens the bridge of a Star Destroyer,
+  with Darth Vader and one hologram for each mission. Without it, START opens a list.
 - Windows 10 or 11, 64-bit, with a graphics card that does OpenGL 2.1 (a software renderer
   is there as a reference, far too slow to play).
 - About 4 GB of free disk space for the build, and an Internet connection the first time.
 
 ## Installing
 
-**Windows.** Download this repository (Code > Download ZIP), unpack it, then drag the
-prototype's folder onto `Install.bat`, or run:
+**Windows, with the launcher.** Unpack the archive that holds `DarkSquadronLauncher.exe`
+into a folder of its own and start that program. It asks for the prototype's folder, for the
+Trilogy build's if you have it, and for where to put the game; it checks them, installs, and
+has a PLAY button. A folder can also be dropped on its window. Windows may warn about an
+unknown publisher, as the program is not signed: More info, then Run anyway.
+
+The launcher is built from `launcher/gui` (`launcher/gui/build.sh`, on Linux with MinGW-w64).
+It is not in the repository itself, like any executable.
+
+**Windows, without it.** Download this repository (Code > Download ZIP), unpack it, then
+double-click `Install.bat`, which asks for the folders, or drag the prototype's folder onto
+it, or run:
 
 ```
-Install.bat "D:\path\to\the folder with darksquadron_prototype.xbe and data"
+Install.bat "D:\path\to\the folder with darksquadron_prototype.xbe and data" --trilogy "D:\path\to\Trilogy"
 ```
 
 It downloads what it needs into a `build` folder next to it (Python through
@@ -34,8 +47,9 @@ It downloads what it needs into a `build` folder next to it (Python through
 recompiler at one fixed version, and GCC 13 from [WinLibs](https://winlibs.com/)), translates
 the prototype's executable to C, compiles it with the port's code, rebuilds the campaign's
 space level from the prototype's data, and puts `DarkSquadron.exe`, `Launch.bat`,
-`README.txt` and a `campaign` folder next to the prototype. Count 20 minutes.
-Nothing in the prototype's folder is modified.
+`README.txt` and the `campaign`, `menu`, `music`, `voices` and `game` folders next to the
+prototype, or in the folder given with `--out`. Count 20 minutes. The prototype's own files
+are not modified. With the Trilogy build, it also makes `menu/bridge.pak` from your copy.
 
 **Linux** (the result is a Windows executable, which also runs under Wine):
 
@@ -79,7 +93,8 @@ how to change one or add one. The prototype's levels can still be flown as they 
 | `src/` | the port's own code: `main.c` (start-up), `ds_fixes.c` (corrections and additions, as wrappers around functions of the game), `ds_interp.c` (a small x86 interpreter for routines the game loads with its models), `ds_campaign.c` (missions, medals, menu entries, and an automatic test pilot) |
 | `tools/` | `apply_gen_fixes.py` and `gen_renames.json` (hand corrections to the translated code), `build_levels.py` and `lvbuild.py` (level packs), and tools to read the prototype's data |
 | `tools/dev/` | the test rig used during development (Linux, Wine, Xvfb): scripts that play a mission with the test pilot, capture the screen, catch a freeze |
-| `launcher/` | `Launch.bat` and `README.txt`, as they are put next to the game |
+| `launcher/` | `Launch.bat`, `README.txt`, music, voices: what is put next to the game |
+| `launcher/gui/` | `DarkSquadronLauncher.exe`, the window over the installer |
 | `docs/` | how the port works, what was found in the prototype, the missions |
 | `LICENSE`, `LICENSES/` | the GPL 3 for the port's code; the MIT and LGPL 2.1 texts for what comes from xboxrecomp and xemu |
 
@@ -112,6 +127,9 @@ has the details.
   ends there, which the hand corrections did not expect. `Install.bat` has not been run
   on a real Windows PC yet, and its first lines, which download uv with `curl` and
   `tar`, could not be tried under Wine.
+- The launcher was run under Wine: a whole installation from its window, stopped and
+  resumed, then PLAY. The bridge it made from the Trilogy build is the file the port was
+  tested with, byte for byte. It has not been run on a real Windows PC yet.
 - Known problems are listed at the end of [launcher/README.txt](launcher/README.txt).
 
 ## Licences and credits
@@ -126,6 +144,10 @@ has the details.
     except those of `src/apu/apu_vp.c`, which xboxrecomp took from xemu (LGPL 2.1 or
     later, (c) 2012 espes, 2018-2019 Jannik Vogel, 2019-2025 Matt Borgerson); the changes
     to that file are offered under the same licence.
+- The launcher uses [Dear ImGui](https://github.com/ocornut/imgui) by Omar Cornut (MIT, text in
+  `LICENSES/`), `stb_image.h`, and the Rajdhani typeface by the Indian Type Foundry (SIL Open
+  Font License, text in `launcher/gui/fonts/`). Its idea comes from the launcher of
+  [Red Two](https://github.com/gminustwo/red_two).
 - *Star Wars: Dark Squadron* was a Factor 5 project for LucasArts. This is a fan
   preservation project, not affiliated with or endorsed by Lucasfilm, Disney or Factor 5.
   Star Wars and its names are trademarks of their owners. The prototype was dumped and
