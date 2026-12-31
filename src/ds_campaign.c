@@ -381,12 +381,17 @@ int ds_campaign_on(void)
 #define CLOG(...) do { if (M.log) { fprintf(stderr, "[CAMPAIGN] " __VA_ARGS__); fputc('\n', stderr); fflush(stderr); } } while (0)
 
 static void line(int i, const char *s) { strncpy(ds_line_text[i], s ? s : "", sizeof ds_line_text[i] - 1); ds_line_text[i][sizeof ds_line_text[i] - 1] = 0; }
-/* A radio message: one line above "Prestige", or two when it is long. */
+/* A radio message: one line above "Prestige", or two when it is long, and
+ * its voice (ds_voice.c). One that comes while another is being spoken waits
+ * its turn; a count of what is left only waits until a newer message comes. */
+extern float ds_voice_say(const char *s);
+extern void ds_voice_beat(void);
+extern void ds_sound_clock(void);
+static struct { char s[160]; int count; } said_next[6]; static int said_n; static float said_until;
 #define RADIO_WIDTH 46
-static void radio(const char *s, float now)
+static void radio_show(const char *s, float now)
 {
-    size_t n, cut, i; char a[160];
-    if (!s || !*s) return;
+    size_t n, cut, i; char a[160]; float t;
     n = strlen(s);
     if (n <= RADIO_WIDTH) { line(DS_LINE_RADIO, ""); line(DS_LINE_RADIO2, s); }
     else {
@@ -399,9 +404,27 @@ static void radio(const char *s, float now)
         memcpy(a, s, cut); a[cut] = 0;
         line(DS_LINE_RADIO, a); line(DS_LINE_RADIO2, s + cut + (s[cut] == ' '));
     }
+    t = ds_voice_say(s);
     M.t_radio = now + (n > RADIO_WIDTH ? 8.0f : 6.0f);
-    CLOG("radio: %s", s);
+    if (M.t_radio < now + t + 1.0f) M.t_radio = now + t + 1.0f;
+    said_until = now + (t > 0 ? t + 0.25f : 3.0f);
+    CLOG("radio: %s (%.1f s)", s, t);
 }
+static void radio_tick(float now)
+{
+    if (!said_n || now < said_until) return;
+    radio_show(said_next[0].s, now);
+    memmove(said_next, said_next + 1, --said_n * sizeof said_next[0]);
+}
+static void radio_put(const char *s, int count, float now)
+{
+    if (!s || !*s) return;
+    if (said_n && said_next[said_n - 1].count) said_n--;
+    if (said_n == 6) return;
+    snprintf(said_next[said_n].s, sizeof said_next[0].s, "%s", s); said_next[said_n++].count = count;
+    radio_tick(now);
+}
+static void radio(const char *s, float now) { radio_put(s, 0, now); }
 
 /* ---- the record of medals, and the menu ------------------------------------
  * game\campaign.txt keeps the best result of each mission: one line each,
@@ -531,6 +554,7 @@ void ds_campaign_level(int sublevel, int load_number)
     if (id < 0 && sublevel >= 0 && sublevel < 8) id = by_sub[sublevel];
     M.id = id;
     M.state = id >= 0 ? S_WAIT : S_OFF;
+    said_n = 0; said_until = 0;
     if (id >= 0) {
         fprintf(stderr, "[CAMPAIGN] mission %d, %s, on sub-level %d\n", id + 1, missions[id].title, sublevel); fflush(stderr);
         ds_team_override = missions[id].team;
@@ -1521,6 +1545,9 @@ static void frame(void)
     test_tick(now);
     if (M.id < 0 || M.state == S_OFF) return;
     m = &missions[M.id];
+    ds_voice_beat();
+    ds_sound_clock();
+    radio_tick(now);
     if (M.t_radio > 0 && now >= M.t_radio) { line(DS_LINE_RADIO, ""); line(DS_LINE_RADIO2, ""); M.t_radio = 0; }
     if (M.t_card > 0 && now >= M.t_card) { clear_card(); M.t_card = 0; }
     switch (M.state) {
@@ -1573,7 +1600,7 @@ static void frame(void)
     left = phase_left(p, now);
     if (p->limit > 0) {
         float rem = p->limit - (now - M.t_phase); char b[32];
-        if (rem <= 0 && left > 0) { results(0, p->late ? p->late : "Out of time", now); return; }
+        if (rem <= 0 && left > 0) { said_n = 0; radio(p->late, now); results(0, p->late ? p->late : "Out of time", now); return; }
         sprintf(b, "%d:%02d", (int)rem / 60, (int)rem % 60);
         line(DS_LINE_CLOCK, b);
     } else if (p->kind == K_WAIT && (p->radius <= 0 || M.inside)) {
@@ -1601,7 +1628,7 @@ static void frame(void)
     if (left != M.last_left && left > 0 && p->progress && (p->kind == K_TYPE || p->kind == K_TYPE_PLAYER || p->kind == K_SERIALS || p->kind == K_GROUP)) {
         char b[160];
         snprintf(b, sizeof b, p->progress, left);
-        radio(b, now);
+        radio_put(b, 1, now);
     }
     M.last_left = left;
     if (left > 0) return;

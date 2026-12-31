@@ -2326,3 +2326,22 @@ uint32_t ds_walk_track(void)            /* the walking animation, while it must 
     p = MEM32(craft + 0xA38);
     return p ? MEM32(p + 8) : 0;
 }
+
+/* ---- the synthesizer's clock --------------------------------------------------
+ * Every sound but music is played by a small synthesizer that a 5 ms timer
+ * drives (sub_003F0740). The timer could stop for good (see kernel_set_timer
+ * in the runtime: a signal lost between two threads): the engines already
+ * playing went on, and every later sound, lasers first, stayed mute until the
+ * game was started again. Fixed there; should the clock ever stop again, the
+ * log says so. DS_SNDLOG=1 writes how far it is every 4 seconds. */
+extern void sub_003F0740_orig(void);
+static volatile unsigned long snd_ticks;
+void sub_003F0740(void) { snd_ticks++; sub_003F0740_orig(); }
+void ds_sound_clock(void)                               /* once a frame of a mission */
+{
+    static unsigned long seen, since, said; static int log = -1, stopped; unsigned long now = GetTickCount();
+    if (log < 0) log = getenv("DS_SNDLOG") != NULL;
+    if (log && now - said >= 4000) { said = now; fprintf(stderr, "[DS] sound clock: %lu\n", snd_ticks); fflush(stderr); }
+    if (snd_ticks != seen || !since) { seen = snd_ticks; since = now; stopped = 0; return; }
+    if (seen && !stopped && now - since > 2000) { stopped = 1; fprintf(stderr, "[DS] sound clock stopped at %lu: new sounds will be mute\n", seen); fflush(stderr); }
+}

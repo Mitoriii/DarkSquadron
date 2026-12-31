@@ -1,7 +1,8 @@
 /* The main menu: shown in the game's window before the game itself starts.
  *
  * START lists the eight missions with the medals won; FREE FLIGHT the levels
- * without missions; OPTIONS the renderer, full screen and the menu's music.
+ * without missions; OPTIONS the renderer, full screen, the menu's music
+ * and the radio voices.
  * The choice is passed on the way Launch.bat used to: environment variables
  * and game\startlvl.txt. The process that a mission change starts has
  * DS_MENU=0 and goes straight to its level; "Main menu" in the F1 list sets
@@ -50,7 +51,8 @@ static uint32_t *canvas, *backdrop;             /* W x H, 0x00RRGGBB */
 
 /* ---- options --------------------------------------------------------------- */
 #define OPTIONS_FILE "game\\options.txt"
-static struct { int software, fullscreen, music; } opt = { 0, 0, 1 };
+static struct { int software, fullscreen, music, voices; } opt = { 0, 0, 1, 1 };
+extern int ds_voice_on;
 static void options_load(void)
 {
     FILE *f = fopen(OPTIONS_FILE, "r"); char ln[80]; int v;
@@ -59,6 +61,7 @@ static void options_load(void)
         if (sscanf(ln, "software=%d", &v) == 1) opt.software = v != 0;
         if (sscanf(ln, "fullscreen=%d", &v) == 1) opt.fullscreen = v != 0;
         if (sscanf(ln, "music=%d", &v) == 1) opt.music = v != 0;
+        if (sscanf(ln, "voices=%d", &v) == 1) opt.voices = v != 0;
     }
     fclose(f);
 }
@@ -66,7 +69,7 @@ static void options_save(void)
 {
     FILE *f = fopen(OPTIONS_FILE, "w");
     if (!f) return;
-    fprintf(f, "software=%d\nfullscreen=%d\nmusic=%d\n", opt.software, opt.fullscreen, opt.music);
+    fprintf(f, "software=%d\nfullscreen=%d\nmusic=%d\nvoices=%d\n", opt.software, opt.fullscreen, opt.music, opt.voices);
     fclose(f);
 }
 
@@ -267,7 +270,7 @@ static int screen, sel, sel_title, done, mission_n; static int hit_x0, hit_x1, h
 static int choice_mission = -1, choice_free = -1;
 static HANDLE ev_done;
 
-static int entries(void) { return screen == S_TITLE ? 4 : screen == S_MISSIONS ? mission_n : screen == S_FREE ? 5 : 3; }
+static int entries(void) { return screen == S_TITLE ? 4 : screen == S_MISSIONS ? mission_n : screen == S_FREE ? 5 : 4; }
 static void go(int s)
 {
     int i, medal; float t; const char *a, *b, *c;
@@ -288,7 +291,8 @@ static void key_ok(HWND h)
     else {
         if (sel == 0) opt.software = !opt.software;
         else if (sel == 1) opt.fullscreen = xbox_FramebufferWindowFullscreen(1);
-        else InterlockedExchange(&music_on, opt.music = !opt.music);
+        else if (sel == 2) InterlockedExchange(&music_on, opt.music = !opt.music);
+        else opt.voices = !opt.voices;
         options_save();
     }
 }
@@ -502,11 +506,11 @@ static void draw(const sprite_t *big, const sprite_t *small)
         hit(250, 1030, 330, 78, n);
         shade(230, 316, 1050, 330 + 78 * n + 14, 0, 135);
         for (i = 0; i < n; i++) {
-            static const char *const on[] = { "Renderer", "Full screen", "Menu music" }; unsigned col = i == sel ? hot : GREY;
+            static const char *const on[] = { "Renderer", "Full screen", "Menu music", "Radio voices" }; unsigned col = i == sel ? hot : GREY;
             y = 330 + 78 * i;
             if (i == sel) { bar(230, 1050, y + 6, y + 72); spin(&mark_list, 260, y + 39, hot, 8); }
             entry(op ? on[i] : free_name[i], 290, y + 53, 1.3f, col, 0);
-            if (op) entry(i == 0 ? (opt.software ? "Software (slow)" : "Graphics card") : (i == 1 ? opt.fullscreen : opt.music) ? "On" : "Off", 1000, y + 52, 1.1f, col, 2);
+            if (op) entry(i == 0 ? (opt.software ? "Software (slow)" : "Graphics card") : (i == 1 ? opt.fullscreen : i == 2 ? opt.music : opt.voices) ? "On" : "Off", 1000, y + 52, 1.1f, col, 2);
         }
         if (!op) text("Fly without missions or time limits", W / 2, 844, 1.0f, WHITE, 1);
     }
@@ -593,5 +597,6 @@ void ds_menu_boot(void)
         fprintf(stderr, "[MENU] chosen: %s %d, %s renderer\n", choice_free >= 0 ? "free flight" : "mission", (choice_free >= 0 ? choice_free : choice_mission) + 1, opt.software ? "software" : "OpenGL"); fflush(stderr);
     }
     _putenv("DS_MENU=0");
+    ds_voice_on = opt.voices;
     if (opt.software) _putenv("RECOMP_GL="); else _putenv("RECOMP_GL=1");
 }

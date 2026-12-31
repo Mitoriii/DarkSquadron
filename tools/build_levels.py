@@ -32,7 +32,14 @@ import lvbuild
 SPACE_ENTRY = 'prototype01_lvl/08'      # the level file that is replaced
 SPACE_RECORD = 'prototype01.08'         # its record in data.dat's directory
 WAKE = (7, 11, 41, 57, 26, 35, 13, 14, 15, 17, 39)     # serial numbers of the records switched on
+CITY_ENTRY = 'prototype01_lvl/01'       # the city level, whose freighters change model
+CITY_RECORD = 'prototype01.01'
 SPARE_FLOCKS = [7] * 6                  # copies of record 7 (the A-wing flight), left waiting
+
+
+FALCON = b'millenniumfalcon_wm\0'       # model names in the freighters' records
+CORVETTE = b'blockaderunnergold\0\0'
+DATA = []                               # the data folder, set by main
 
 
 def texture_pool(sections):
@@ -134,6 +141,55 @@ def space_level(entry):
     return lvbuild.lv_build(sections)
 
 
+def city_level(entry):
+    """The city level with the Blockade Runner (the Rebel corvette of the
+    space battle) in place of the Millennium Falcon that the prototype uses
+    for its five freighters. The name of the model is in the record of each
+    freighter; the model's key and its textures join those of the level."""
+    battle = lvbuild.lv_split(entry('prototype_online03_lvl/00'))
+    corvette = dict(battle)['BlockadeRunnerGold_dref']
+    pool = open(os.path.join(DATA[0], 'bData.pool'), 'rb')
+    count = struct.unpack('<I', pool.read(4))[0]
+    pool.seek(12)
+    index = pool.read(32 * count)
+    for i in range(count):
+        if index[32 * i:32 * i + 20] == corvette[:20]:
+            pool.seek(struct.unpack_from('<I', index, 32 * i + 20)[0])
+            model = zlib.decompress(pool.read(struct.unpack_from('<I', index, 32 * i + 24)[0]))
+            break
+    else:
+        raise SystemExit('bData.pool has no Blockade Runner')
+    sections = lvbuild.lv_split(entry(CITY_ENTRY))
+    magic, textures = texture_pool(sections)
+    have = set(key for key, flags, blob in textures)
+    extra = [t for t in texture_pool(battle)[1] if t[0] in model and t[0] not in have]
+    tpi, tpd = texture_pool_build(magic, textures + extra)
+    out = []
+    for name, blob in sections:
+        if name == 'dat':
+            blob = bytearray(blob)
+            n_named, absolute = struct.unpack_from('<2I', blob, 0x6C)
+            renamed = 0
+            for at in struct.unpack_from('<%dI' % n_named, blob, absolute):
+                kind, serial, size = struct.unpack_from('<3I', blob, at)
+                i = blob.find(FALCON, at, at + size) if kind == 127 else -1
+                if i >= 0:
+                    blob[i:i + len(FALCON)] = CORVETTE
+                    renamed += 1
+            if renamed != 5:
+                raise SystemExit('the city level has %d freighters, 5 expected' % renamed)
+            blob = bytes(blob)
+        elif name.endswith('_tpi'):
+            blob = tpi
+        elif name.endswith('_tpd'):
+            blob = tpd
+        out.append((name, blob))
+        if name == 'MillenniumFalcon_wm_dref':
+            out.append(('BlockadeRunnerGold_dref', corvette))
+    print('city: freighters use the Blockade Runner, %d textures added' % len(extra))
+    return lvbuild.lv_build(out)
+
+
 def resdir_patch(data_dir, data_dat, records):
     """Lines of "offset original new" for data.dat: the directory records
     (unpacked size, packed size, Adler-32) of the levels in `records`."""
@@ -174,11 +230,13 @@ def main(data, out):
                 return lvbuild.unpack_entry(pack.read(length))
         raise SystemExit('lvlPack00 has no entry %s: is this the 30 June 2004 prototype?' % name)
 
+    DATA[:] = [data]
     level = space_level(entry)
+    city = city_level(entry)
     os.makedirs(out, exist_ok=True)
     lvbuild.rebuild_pack(os.path.join(data, 'lvlPack00.dir'), os.path.join(data, 'lvlPack00.dat'),
-                         os.path.join(out, 'lvlPack00.dir'), os.path.join(out, 'lvlPack00.dat'), {SPACE_ENTRY: level})
-    patch = resdir_patch(os.path.join(data, 'data.dir'), os.path.join(data, 'data.dat'), {SPACE_RECORD: level})
+                         os.path.join(out, 'lvlPack00.dir'), os.path.join(out, 'lvlPack00.dat'), {SPACE_ENTRY: level, CITY_ENTRY: city})
+    patch = resdir_patch(os.path.join(data, 'data.dir'), os.path.join(data, 'data.dat'), {SPACE_RECORD: level, CITY_RECORD: city})
     with open(os.path.join(out, 'data.dat.patch'), 'w', newline='\n') as f:
         f.write(patch)
     print('written to %s: lvlPack00.dat, lvlPack00.dir, data.dat.patch (%d change(s))' % (out, patch.count('\n') - 1))

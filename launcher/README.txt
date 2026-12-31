@@ -1,9 +1,9 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 44, 30 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 45, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
-1. Copy DarkSquadron.exe, Launch.bat and the "campaign" and "menu" folders
-   into the folder that holds darksquadron_prototype.xbe and the data folder. (If you used the
+1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu" and "voices"
+   folders into the folder that holds darksquadron_prototype.xbe and the data folder. (If you used the
    installer, it has already put them there.)
 2. Double-click Launch.bat.
    The first launch creates a "game" subfolder (a copy of the game, about 480 MB)
@@ -48,6 +48,17 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 45
+- The radio lines of the eight missions are spoken (80 lines, a synthetic voice
+  behind a radio filter). The text stays on screen. OPTIONS, "Radio voices"
+  turns them off; without the "voices" folder the lines are text only.
+- Radio lines wait for each other: the line that closes an objective is now
+  shown and spoken before the next objective is given.
+- Laser fire and explosions could go silent for good a few seconds or minutes
+  into a level, while the engines went on. Fixed.
+- First Strike: the freighters are Blockade Runners, the Rebel corvettes of the
+  prototype's own space battle, no longer five Millennium Falcons.
 
 New in trial 44
 - Lambda shuttle: the wings fold up again when you brake. They stay up while
@@ -116,7 +127,8 @@ New in trial 38
   START        the eight missions, with the best medal and time of each. The
                list opens on the first mission not completed yet.
   FREE FLIGHT  five levels without missions.
-  OPTIONS      graphics card or software renderer, full screen, menu music.
+  OPTIONS      graphics card or software renderer, full screen, menu music,
+               radio voices.
                They are remembered (game\options.txt).
   QUIT
   Keyboard: arrows, Enter, Escape. Gamepad: D-pad or left stick, A, B. The

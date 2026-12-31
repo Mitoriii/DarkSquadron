@@ -288,6 +288,10 @@ def main():
         if name == 'music.ogg' and os.path.exists(os.path.join(out, 'menu', name)):
             continue                                  # the player's own choice of music
         shutil.copyfile(os.path.join(menu, name), os.path.join(out, 'menu', name))
+    voices = os.path.join(REPO, 'launcher', 'voices')  # the radio voice, one file a line
+    os.makedirs(os.path.join(out, 'voices'), exist_ok=True)
+    for name in os.listdir(voices):
+        shutil.copyfile(os.path.join(voices, name), os.path.join(out, 'voices', name))
     if os.path.abspath(out) != os.path.abspath(proto):
         say('note: Launch.bat expects darksquadron_prototype.xbe and the data folder next to it; copy them to ' + out)
     say('done. Double-click Launch.bat in ' + out)

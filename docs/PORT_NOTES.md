@@ -231,7 +231,8 @@ game from starting.
 
 ## Known problems
 
-- Sound can cut out after a long walk in the AT-ST level.
+- Sound could cut out after a long walk in the AT-ST level. Probably the timer fault described
+  under "Sounds that stop", fixed in trial 45; not proven for that level.
 - Shots and flying craft pass through buildings.
 - The radar draws noise around its rim.
 - From the air, the far ground of the night desert fades to black.
@@ -430,3 +431,35 @@ Crash when the picture is freed (player's log, trial 35):
 - A header whose size cannot be true is still logged (`[DS] heap: ...`), and that block is not freed.
   `DS_TEST_TGT_DAMAGE=<t>` writes such damage.
 - `DS_TGTLOG=1` logs the computer's state, the header and the neighbouring blocks.
+
+## Sounds that stop (trial 45)
+
+New sounds (lasers, explosions) went silent while loops already playing (engines) went on.
+- The synthesizer's 5 ms tick (`sub_003F0740`, thread `sub_003F07F0`) is woken by the XDK's
+  `timeSetEvent` thread (`sub_00406DAC`), which sleeps on a one-shot kernel timer and arms it again
+  at every wake.
+- `kernel_set_timer` (`src/kernel/kernel_bridge.c`) entered the timer in its table, then reset the
+  timer's event. A timer due at once could fire between the two: the reset wiped its signal, the
+  thread slept for ever and no new sound was started. It is now reset first, under the timer lock.
+- Measured in mission 1: the tick stopped at about 925 in every run before; past 8,000 and still
+  counting after. `DS_SNDLOG=1` logs the count, and `[DS] sound clock stopped at N` is always logged
+  if it stops for more than 2 seconds.
+
+## Radio voices (trial 45)
+
+- `src/ds_voice.c` plays `voices\<slug>.ogg` on its own thread; the slug is made from the text. A
+  missing file leaves the text alone and logs `[VOICE] no ...`. The voice pauses with the game.
+- `src/ds_campaign.c` queues the lines, so that they do not cut each other. A newer "N to go"
+  replaces one that is still waiting.
+- `tools/voices/lines.py` lists the lines, `make.py` speaks them, `radio.sh` applies the filter. After
+  a change to a line in ds_campaign.c, run them again. The voice is `bm_george` of Kokoro-82M
+  (Apache 2.0 weights): a synthetic voice, not a recording or a copy of an actor.
+
+## The city's freighters (trial 45)
+
+- The five freighters are type 127, `OBJmilleniumFalcon` (records 715 to 719 of `prototype01_lvl/01`,
+  "Falcon001" to "Falcon005"). The program has a class `OBJrebelTransport`, but none of the 121
+  models of `bData.pool` is a transport, and no level uses the class.
+- A record names its model in text (at +0x210 for this type). `city_level` in
+  `tools/build_levels.py` writes `blockaderunnergold` there and adds the model's key and four
+  textures, taken from the space battle, to the level. Behaviour, path and hit points are unchanged.

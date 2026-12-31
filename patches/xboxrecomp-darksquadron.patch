@@ -350,7 +350,7 @@ index 84634eb..26d8f51 100644
      # Linux: platform layer (POSIX host primitives) + OpenSSL for crypto.
      find_package(OpenSSL REQUIRED)
 diff --git a/src/kernel/kernel_bridge.c b/src/kernel/kernel_bridge.c
-index 2c61727..27dcc1d 100644
+index 2c61727..60806ec 100644
 --- a/src/kernel/kernel_bridge.c
 +++ b/src/kernel/kernel_bridge.c
 @@ -725,6 +725,12 @@ static void bridge_no_thread_stack(const char *who, uint32_t start_routine)
@@ -452,7 +452,39 @@ index 2c61727..27dcc1d 100644
  
      /* Set Type (0x13 = DpcObject) and fields */
      BRIDGE_MEM16(dpc_va + 0) = 0x13;   /* Type */
-@@ -4925,6 +4956,11 @@ static void bridge_NtWriteFile(void)
+@@ -3898,7 +3929,17 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
+         CloseHandle(CreateThread(NULL, 0, kernel_timer_thread, NULL, 0, NULL));
+     }
+ 
++    /* A freshly set timer starts unsignaled, like the real KeSetTimer. This
++     * comes before the timer thread can see the timer: done after, it wiped
++     * the signal of a timer that was due at once and fired in between, and a
++     * thread that sets its timer again each time it wakes (the XDK's
++     * timeSetEvent) then slept for ever. */
+     EnterCriticalSection(&g_timer_lock);
++    {
++        HANDLE ev = ke_shadow_lookup(timer_va);
++        if (ev)
++            ResetEvent(ev);
++    }
+     for (i = 0; i < XBOX_MAX_TIMERS; i++) {
+         if (g_timers[i].timer_va == timer_va) { free_slot = i; was_set = 1; break; }
+         if (!g_timers[i].timer_va && free_slot < 0) free_slot = i;
+@@ -3910,13 +3951,6 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
+         g_timers[free_slot].period_ms = period_ms;
+     }
+     LeaveCriticalSection(&g_timer_lock);
+-
+-    /* A freshly set timer starts unsignaled, like the real KeSetTimer. */
+-    {
+-        HANDLE ev = ke_shadow_lookup(timer_va);
+-        if (ev)
+-            ResetEvent(ev);
+-    }
+     g_eax = was_set;
+ }
+ 
+@@ -4925,6 +4959,11 @@ static void bridge_NtWriteFile(void)
      bridge_write_iostatus(iostatus, ios.Status, (uint32_t)ios.Information);
      bridge_complete_file_io(STACK_ARG(1), STACK_ARG(2), STACK_ARG(3),
                              iostatus);
@@ -464,7 +496,7 @@ index 2c61727..27dcc1d 100644
  }
  
  /* ── NtQueryInformationFile (ordinal 211, 5 args = 20 bytes) */
-@@ -10921,9 +10957,59 @@ static void kernel_thunk_dispatch(void)
+@@ -10921,9 +10960,59 @@ static void kernel_thunk_dispatch(void)
      int held = xbox_GuestCpuRelease(XBOX_GUEST_CPU_KERNEL,
                                      slot >= 0 && slot < XBOX_KERNEL_THUNK_TABLE_SIZE
                                      ? g_slot_ordinals[slot] : 0);
