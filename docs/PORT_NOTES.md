@@ -314,6 +314,12 @@ before the game: `main.c` calls `ds_menu_boot()`, which opens the window and wai
   leaves a `music.ogg` that is already there alone. The repository has the logo and the music,
   both made for this port. It has no background and no scenes: a plain dark wall is drawn instead, and
   you can add your own. PNG and Ogg Vorbis are read with stb_image and stb_vorbis (public domain).
+- Film (trial 55): `menu\video.mjpeg`, if there is one, plays in a loop in the place of the scenes.
+  It is JPEG pictures one after the other, 24 a second (`FILM_FPS`), without sound, read with
+  stb_image: no video library. The opening is 820 x 660; ours is 656 x 528, about 24 MB. It is cut from clips
+  of the game, so it is not in the repository. `tools/make_menu_video.py` holds the list of shots
+  and makes a loop whose last shot melts into the first; then
+  `ffmpeg -i loop.mkv -c:v mjpeg -q:v 4 -pix_fmt yuvj420p -f mjpeg video.mjpeg`.
 - `tools/dev/title.sh` walks through it; `DS_HIDE_HUD=1` hides the game's display, for pictures.
 
 The selected entry swings between yellow and red (`PULSE_T`, 1.5 s) and its emblem

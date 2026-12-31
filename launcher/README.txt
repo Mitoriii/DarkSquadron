@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 54, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 55, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -51,6 +51,10 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 55
+- The main menu shows a film of the Empire in place of the still pictures: 40 seconds,
+  in a loop. It is menu\video.mjpeg; take that file away and the pictures are back.
 
 New in trial 54
 - Game Over: a lost mission goes straight to it, without the MISSION FAILED text in

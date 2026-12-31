@@ -17,6 +17,8 @@
  *   menu\music.ogg        played in a loop
  *   menu\scene1.png ...   up to 8 pictures for the middle of the title
  *                         screen, shown in turn
+ *   menu\video.mjpeg      a film shown there instead, in a loop: JPEG pictures
+ *                         one after the other, 24 a second, no sound
  * Without a background a plain dark panelled one is drawn. */
 #include <windows.h>
 #include <mmsystem.h>
@@ -31,6 +33,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
 #include "stb_image.h"
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "stb_vorbis.c"
@@ -402,10 +405,43 @@ static void hit(int x0, int x1, int y, int h, int n) { hit_x0 = x0; hit_x1 = x1;
 #define SY1 660
 #define SCENE_T 7.0f
 static struct { int w, h; unsigned char *px; } scene[8]; static int scene_n; static unsigned short *scene_edge, *scene_light; static DWORD scene_t0;
+/* The film takes the place of scene 0. The whole file stays in memory with the
+ * place of each picture; a picture is unpacked when its turn comes. */
+#define FILM_FPS 24
+static struct { unsigned char *data; int *at; int n, shown; } film;     /* at: n + 1 places */
+static int film_show(int k)
+{
+    int w, h, n; unsigned char *p;
+    if (k == film.shown) return 1;
+    film.shown = k;                                 /* a damaged picture: the one before it stays */
+    if (!(p = stbi_load_from_memory(film.data + film.at[k], film.at[k + 1] - film.at[k], &w, &h, &n, 4))) return 0;
+    if (w < 2 || h < 2) { stbi_image_free(p); return 0; }
+    stbi_image_free(scene[0].px); scene[0].px = p; scene[0].w = w; scene[0].h = h;
+    return 1;
+}
+static void film_free(void) { free(film.data); free(film.at); film.data = NULL; film.at = NULL; film.n = 0; }
+static int film_load(void)
+{
+    FILE *f = fopen("menu\\video.mjpeg", "rb"); long len, i; int n = 0, room = 0, *q;
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END); len = ftell(f); fseek(f, 0, SEEK_SET);
+    if (len < 4 || len > 0x10000000 || !(film.data = malloc((size_t)len)) || fread(film.data, 1, (size_t)len, f) != (size_t)len) { fclose(f); film_free(); return 0; }
+    fclose(f);
+    for (i = 0; i + 2 < len; i++) {                 /* FF D8 FF starts a picture and is nowhere inside one */
+        if (film.data[i] != 0xFF || film.data[i + 1] != 0xD8 || film.data[i + 2] != 0xFF) continue;
+        if (n + 1 >= room) { if (!(q = realloc(film.at, (size_t)(room = room * 2 + 1024) * sizeof *q))) { film_free(); return 0; } film.at = q; }
+        film.at[n++] = (int)i;
+    }
+    if (n) film.at[n] = (int)len;
+    film.n = n; film.shown = -1;
+    if (!n || !film_show(0)) { film_free(); return 0; }
+    return 1;
+}
 static void scenes_load(void)
 {
     int i, x, y, n; char nm[40];
-    for (i = 0; i < 8; i++) {
+    if (film_load()) { scene_n = 1; fprintf(stderr, "[MENU] film: %d pictures, %d x %d\n", film.n, scene[0].w, scene[0].h); }
+    else for (i = 0; i < 8; i++) {
         sprintf(nm, "menu\\scene%d.png", i + 1);
         if ((scene[scene_n].px = stbi_load(nm, &scene[scene_n].w, &scene[scene_n].h, &n, 4)) != 0) scene_n++;
     }
@@ -445,6 +481,7 @@ static void scenes_draw(void)
 {
     float t = (GetTickCount() - scene_t0) * 0.001f, in; int k;
     if (!scene_n) return;
+    if (film.n) { film_show((int)((ULONGLONG)(GetTickCount() - scene_t0) * FILM_FPS / 1000 % film.n)); scene_draw(0, 0, 256); return; }
     k = (int)(t / SCENE_T); in = t - k * SCENE_T;
     if (scene_n > 1 && k > 0 && in < 1.2f) { scene_draw((k - 1) % scene_n, in + SCENE_T, 256); scene_draw(k % scene_n, in, (int)(256 * in / 1.2f)); }
     else scene_draw(k % scene_n, in, 256);
@@ -571,6 +608,7 @@ static void menu_run(HWND h, HDC dc)
     xbox_fb_premenu_msg = NULL;
     memset(canvas, 0, W * H * 4); show(h, dc, &bi);
     for (n = 0; n < scene_n; n++) stbi_image_free(scene[n].px);
+    film_free();
     free(scene_edge); free(scene_light); free(mark_on.px); free(mark_list.px); free(mark_off.px);
     stbi_image_free(logo); free(big.px); free(small.px); free(atlas); free(backdrop); free(canvas);
     SetEvent(ev_done);
