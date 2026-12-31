@@ -618,6 +618,16 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   the process before it (`DS_PARENT_PID`) and makes a context first, before any other thread runs. The
   watchdog starts the process again when no first frame comes: 6 s inside the driver, else 10, then 20; twice
   at the most (`DS_START_TRY`, test with `DS_TEST_START_HANG=1`).
+- Trial 59, one window for the player (`fb_present.c` in the patch, `xbox_FramebufferStartAgain`): between two
+  processes a third one, the cover, holds the place. It is the same program run with `RECOMP_COVER=<old
+  process>`: `WinMain` turns to `xbox_FramebufferCover()` first, so it loads no game and never touches the
+  graphics driver. It opens over the old window, the old process ends, the new one opens its window behind
+  the cover and lets it go after its first picture. Named events: `up`, `go`, `quit` (closed by the player while
+  loading: the new process ends too). `RECOMP_NO_COVER=1` turns it off; `DS_TEST_START_HANG=2` makes the
+  start after a level change hang, behind the cover. Loading is black; `DS_LOADING_NOTICE=1` brings the text back.
+- The program has a "Select Game" screen for saved games, from Rebel Strike's front end (texts
+  `FrntEnd_selectGame_*`, code around 0x3B1990 to 0x3B2603, up to 15 games in `gameSettings`). Nothing leads to it
+  here, and `memCardHandler.cpp` is a dummy ("Memcard not supported").
 - `DS_PROF=<from>,<for>`: samples the busiest thread (`DS_PROF_THREAD=<n>` another one) and logs where it was.
 
 ## Cutscenes (trial 46)

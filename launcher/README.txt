@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 58, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 59, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -51,6 +51,12 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 59
+- One window from the menu to the missions and back. The game starts afresh for every
+  screen, and its window used to close and open again each time; now something stays on
+  the screen, in the same place, until the next one is ready. Full screen too.
+- Loading is a plain black screen, without text.
 
 New in trial 58
 - First Strike: the three corvettes are now the real ones, those of Fleet Action. Their
@@ -371,7 +377,7 @@ Changing mission or level in game
   Up and down arrows or the D-pad, then Enter or A. A digit loads directly.
   F1, Escape or B closes the menu.
 - The game reloads on the chosen mission: the window comes back in the same
-  place with a LOADING notice.
+  place, black while the level loads.
 
 Keyboard (letters as printed on a QWERTY layout)
 - Fly: W A S D, or numeric pad 8 4 2 6.

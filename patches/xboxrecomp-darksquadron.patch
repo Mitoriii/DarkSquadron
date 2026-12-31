@@ -5272,10 +5272,83 @@ index 1374888..a72b02b 100644
 +    return pad_layout_apply(pad, out);
  }
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
-index cee70c0..8a415b6 100644
+index cee70c0..e658ac2 100644
 --- a/src/video/fb_present.c
 +++ b/src/video/fb_present.c
-@@ -244,9 +244,10 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
+@@ -241,12 +241,83 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
+     InterlockedExchange(&s_frame_draws, (LONG)draws);
+ }
+ 
++/* One window for the player, whatever the number of processes. A title that
++ * starts itself again (another level) would show the desktop between its old
++ * window and the new one. So a third process, the cover, shows the loading
++ * notice in between, in the same place and size: it opens over the old
++ * window, the old process ends, the new one opens its window behind the cover
++ * and lets it go once that window has a picture. The cover is this program
++ * run with RECOMP_COVER=<old process>, and never comes near the graphics
++ * driver. Events, named after the old process: "up" (the cover shows),
++ * "go" (it may leave), "quit" (the player closed it). */
++#define COVER_CLASS "XboxRecompCover"
++static HWND   s_cover;                  /* the cover this process's window opens behind */
++static HANDLE s_cover_go, s_cover_quit;
++static int    s_is_cover;
++static HANDLE cover_event(const char *what, const char *id)
++{
++    char name[80];
++    snprintf(name, sizeof name, "XboxRecompCover-%s-%s", what, id);
++    return CreateEventA(NULL, TRUE, FALSE, name);
++}
++
++static BOOL CALLBACK cover_find(HWND h, LPARAM pid)
++{
++    char cls[32]; DWORD p = 0;
++    if (GetClassNameA(h, cls, sizeof cls) && !strcmp(cls, COVER_CLASS)
++        && GetWindowThreadProcessId(h, &p) && p == (DWORD)pid) {
++        s_cover = h;
++        return FALSE;
++    }
++    return TRUE;
++}
++
++/* New process, before its window: is there a cover to open behind? */
++static void cover_look(void)
++{
++    char id[32] = "", pid[32] = "";
++    GetEnvironmentVariableA("RECOMP_COVER_ID", id, sizeof id);
++    GetEnvironmentVariableA("RECOMP_COVER_PID", pid, sizeof pid);
++    SetEnvironmentVariableA("RECOMP_COVER_ID", NULL);
++    SetEnvironmentVariableA("RECOMP_COVER_PID", NULL);
++    if (!id[0])
++        return;
++    s_cover_go = cover_event("go", id);
++    s_cover_quit = cover_event("quit", id);
++    if (s_cover_quit && WaitForSingleObject(s_cover_quit, 0) == WAIT_OBJECT_0) {
++        fprintf(stderr, "  [FBWIN] window closed while loading: exiting\n");
++        SetEvent(s_cover_go);
++        fflush(stderr);
++        TerminateProcess(GetCurrentProcess(), 0);
++    }
++    EnumWindows(cover_find, (LPARAM)strtoul(pid, NULL, 10));
++}
++
++/* Its window has a picture: take the cover's place. */
++static void cover_leave(HWND h)
++{
++    if (!s_cover_go)
++        return;
++    if (s_cover) {
++        Sleep(60);                      /* until the desktop has composed that picture */
++        if (GetForegroundWindow() == s_cover)
++            SetForegroundWindow(h);     /* the cover allows it */
++        s_cover = NULL;
++        fprintf(stderr, "  [FBWIN] the window takes over from the cover\n");
++        fflush(stderr);
++    }
++    SetEvent(s_cover_go);
++    CloseHandle(s_cover_go);
++    s_cover_go = NULL;
++}
++
  /* Alt+Enter / F11: borderless fullscreen on the window's monitor, and back.
   * (DXGI's own Alt+Enter, exclusive mode at the frame's 640x480, is off --
   * gpu_present.c; both presenters letterbox to any size.) */
@@ -5287,7 +5360,19 @@ index cee70c0..8a415b6 100644
      static RECT saved;
      static LONG_PTR saved_style;
      if (!full) {
-@@ -267,6 +268,389 @@ static void fb_toggle_fullscreen(HWND h)
+@@ -257,9 +328,9 @@ static void fb_toggle_fullscreen(HWND h)
+         GetWindowRect(h, &saved);
+         saved_style = GetWindowLongPtrA(h, GWL_STYLE);
+         SetWindowLongPtrA(h, GWL_STYLE, (saved_style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+-        SetWindowPos(h, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
++        SetWindowPos(h, s_cover ? s_cover : HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+                      mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+-                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
++                     SWP_FRAMECHANGED | SWP_SHOWWINDOW | (s_cover ? SWP_NOACTIVATE : 0));
+         full = 1;
+     } else {
+         SetWindowLongPtrA(h, GWL_STYLE, saved_style);
+@@ -267,6 +338,481 @@ static void fb_toggle_fullscreen(HWND h)
                       saved.bottom - saved.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
          full = 0;
      }
@@ -5392,7 +5477,8 @@ index cee70c0..8a415b6 100644
 +
 +/* While the title has shown nothing but black (it loads a level for a
 + * while before its first picture), say so in the window. The text is
-+ * RECOMP_LOADING_TEXT when the menu started this process. */
++ * RECOMP_LOADING_TEXT when the menu started this process.
++ * RECOMP_NO_LOADING_NOTICE=1: leave it black. */
 +static void fb_loading_draw(void)
 +{
 +    static HDC dc;
@@ -5403,7 +5489,7 @@ index cee70c0..8a415b6 100644
 +    const char *what = getenv("RECOMP_LOADING_TEXT");
 +    SIZE sz;
 +
-+    if (done || !s_rgb || w < 64 || h < 64)
++    if (done || !s_rgb || w < 64 || h < 64 || getenv("RECOMP_NO_LOADING_NOTICE"))
 +        return;
 +    n = w * h;
 +    for (i = 0; i < n; i += 97)
@@ -5503,12 +5589,12 @@ index cee70c0..8a415b6 100644
 +        fb_restart_with(contents, label);
 +}
 +
++static HWND fb_open_window(void);
++static void fb_bitmapinfo(BITMAPINFO *bi);
++static void gdi_blit(HWND hwnd, HDC hdc, const BITMAPINFO *bi);
++void xbox_FramebufferStartAgain(const char *label);
 +static void fb_restart_with(const char *contents, const char *label)
 +{
-+    STARTUPINFOA si;
-+    PROCESS_INFORMATION pi;
-+    char exe[MAX_PATH];
-+
 +    if (contents && contents[0]) {
 +        FILE *f = fopen(s_menu_file, "w");
 +        if (f) {
@@ -5518,35 +5604,126 @@ index cee70c0..8a415b6 100644
 +    } else {
 +        DeleteFileA(s_menu_file);
 +    }
-+    {
++    fprintf(stderr, "  [FBWIN] menu: \"%s\", starting again\n", label);
++    recomp_exit_hook_run("menu");
++    xbox_FramebufferStartAgain(label);
++    fprintf(stderr, "  [FBWIN] menu: could not start again (error %lu)\n", GetLastError());
++    fflush(stderr);
++}
++
++/* This program again, with the same command line and the environment as it is
++ * now; this process ends, and the player keeps a window all along. `label` is
++ * for the loading notice (NULL: as it is). Any thread. Returns if it failed. */
++static int cover_launch(PROCESS_INFORMATION *pi)
++{
++    STARTUPINFOA si;
++    char exe[MAX_PATH];
++    memset(&si, 0, sizeof si);
++    si.cb = sizeof si;
++    return GetModuleFileNameA(NULL, exe, sizeof exe)
++        && CreateProcessA(exe, GetCommandLineA(), NULL, NULL, TRUE, 0, NULL, NULL, &si, pi);
++}
++
++void xbox_FramebufferStartAgain(const char *label)
++{
++    PROCESS_INFORMATION pi;
++    HWND old = s_fb_hwnd;
++    if (label)
++        SetEnvironmentVariableA("RECOMP_LOADING_TEXT", label);
++    if (old) {
 +        /* The new process opens its window where this one is. */
 +        WINDOWPLACEMENT wp;
 +        char buf[96];
-+        int fullscreen = s_fb_hwnd
-+            && !(GetWindowLongPtrA(s_fb_hwnd, GWL_STYLE) & WS_CAPTION);
++        int fullscreen = !(GetWindowLongPtrA(old, GWL_STYLE) & WS_CAPTION);
 +        wp.length = sizeof wp;
 +        SetEnvironmentVariableA("RECOMP_FULLSCREEN", fullscreen ? "1" : "0");
-+        if (s_fb_hwnd && !fullscreen && GetWindowPlacement(s_fb_hwnd, &wp)) {
++        if (!fullscreen && GetWindowPlacement(old, &wp)) {
 +            RECT wr;
-+            if (wp.showCmd == SW_SHOWNORMAL && GetWindowRect(s_fb_hwnd, &wr)) {
++            if (wp.showCmd == SW_SHOWNORMAL && GetWindowRect(old, &wr)) {
 +                snprintf(buf, sizeof buf, "%ld,%ld,%ld,%ld", (long)wr.left, (long)wr.top,
 +                         (long)(wr.right - wr.left), (long)(wr.bottom - wr.top));
 +                SetEnvironmentVariableA("RECOMP_WINDOW_RECT", buf);
 +            }
 +        }
-+        SetEnvironmentVariableA("RECOMP_LOADING_TEXT", label);
 +    }
-+    fprintf(stderr, "  [FBWIN] menu: \"%s\", starting again\n", label);
-+    recomp_exit_hook_run("menu");
 +    fflush(stdout);
 +    fflush(stderr);
-+    memset(&si, 0, sizeof si);
-+    si.cb = sizeof si;
-+    if (GetModuleFileNameA(NULL, exe, sizeof exe)
-+        && CreateProcessA(exe, GetCommandLineA(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
++    if (old && !IsIconic(old) && !getenv("RECOMP_NO_COVER")) {
++        char id[32];
++        HANDLE w[2];
++        snprintf(id, sizeof id, "%lu", (unsigned long)GetCurrentProcessId());
++        w[0] = cover_event("up", id);
++        SetEnvironmentVariableA("RECOMP_COVER", id);
++        SetEnvironmentVariableW(L"RECOMP_COVER_TITLE", s_title);
++        AllowSetForegroundWindow(ASFW_ANY);
++        if (w[0] && cover_launch(&pi)) {
++            char pid[32];
++            w[1] = pi.hProcess;         /* or it could not show */
++            if (WaitForMultipleObjects(2, w, FALSE, 3000) == WAIT_OBJECT_0) {
++                snprintf(pid, sizeof pid, "%lu", (unsigned long)pi.dwProcessId);
++                SetEnvironmentVariableA("RECOMP_COVER_ID", id);
++                SetEnvironmentVariableA("RECOMP_COVER_PID", pid);
++            } else {
++                TerminateProcess(pi.hProcess, 0);
++            }
++        }
++        SetEnvironmentVariableA("RECOMP_COVER", NULL);
++    }
++    if (cover_launch(&pi))
 +        TerminateProcess(GetCurrentProcess(), 0);
-+    fprintf(stderr, "  [FBWIN] menu: could not start again (error %lu)\n", GetLastError());
-+    fflush(stderr);
++}
++
++/* The cover's whole life, on the main thread, before anything else of the
++ * program: returns 0 at once in an ordinary start. */
++int xbox_FramebufferCover(void)
++{
++    char id[32] = "";
++    MSG msg;
++    BITMAPINFO bi;
++    HWND hwnd;
++    HDC hdc;
++    HANDLE up, go, quit;
++    DWORD t0 = GetTickCount();
++
++    GetEnvironmentVariableA("RECOMP_COVER", id, sizeof id);
++    if (!id[0])
++        return 0;
++    s_is_cover = 1;
++    GetEnvironmentVariableW(L"RECOMP_COVER_TITLE", s_title, sizeof s_title / sizeof s_title[0]);
++    up = cover_event("up", id);
++    go = cover_event("go", id);
++    quit = cover_event("quit", id);
++    s_cover_quit = quit;
++    hwnd = fb_open_window();
++    if (!hwnd)
++        return 1;
++    hdc = GetDC(hwnd);
++    fb_bitmapinfo(&bi);
++    s_rgb = (uint32_t *)calloc((size_t)s_fb_width * s_fb_height, 4);
++    if (!s_rgb)
++        return 1;
++    /* 40 s: the watchdog of the title has long acted by then. */
++    while (WaitForSingleObject(go, 0) != WAIT_OBJECT_0 && GetTickCount() - t0 < 40000) {
++        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
++            TranslateMessage(&msg);
++            DispatchMessageA(&msg);
++        }
++        memset(s_rgb, 0, (size_t)s_fb_width * s_fb_height * 4);
++        fb_loading_draw();
++        gdi_blit(hwnd, hdc, &bi);
++        GdiFlush();
++        if (up) {
++            SetForegroundWindow(hwnd);
++            Sleep(60);
++            SetEvent(up);
++            CloseHandle(up);
++            up = NULL;
++        }
++        AllowSetForegroundWindow(ASFW_ANY);
++        Sleep(16);
++    }
++    /* ends with the process: the event "quit" lives as long as this one */
++    return 1;
 +}
 +
 +/* The menu, over the frame in s_rgb: text drawn by GDI into a bitmap of the
@@ -5677,7 +5854,7 @@ index cee70c0..8a415b6 100644
  }
  
  static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
-@@ -280,6 +664,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+@@ -280,6 +826,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
      }
      if (m == WM_SYSKEYDOWN && w == VK_RETURN)
          return 0;                       /* auto-repeat of Alt+Enter */
@@ -5686,7 +5863,19 @@ index cee70c0..8a415b6 100644
      switch (m) {
      case WM_CLOSE:
      case WM_DESTROY:
-@@ -303,6 +689,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+@@ -292,6 +840,11 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+          * would otherwise be skipped. RECOMP_CLOSE_KEEPS_RUNNING=1 only
+          * closes the window, as before. */
+         InterlockedExchange(&s_fb_running, 0);
++        if (s_is_cover) {               /* closed while loading: the title goes too, once it looks */
++            ShowWindow(h, SW_HIDE);
++            SetEvent(s_cover_quit);
++            return 0;
++        }
+         if (!getenv("RECOMP_CLOSE_KEEPS_RUNNING")) {
+             fprintf(stderr, "  [FBWIN] window closed: exiting\n");
+             recomp_exit_hook_run("window");
+@@ -303,6 +856,8 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
  
      case WM_KEYDOWN:
      case WM_SYSKEYDOWN:
@@ -5695,7 +5884,48 @@ index cee70c0..8a415b6 100644
          xbox_InputKeySet((int)w, 1);
          /* A Shift, Ctrl or Alt is also its side's key, for bindings to
           * "lshift" and the like; wParam stays the either-side one. */
-@@ -530,15 +918,25 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -491,15 +1046,24 @@ static int fb_show(HWND hwnd, HDC hdc, const BITMAPINFO *bi)
+     return 0;
+ }
+ 
+-static DWORD WINAPI fb_thread(LPVOID unused)
++static void fb_bitmapinfo(BITMAPINFO *bi)
++{
++    memset(bi, 0, sizeof *bi);
++    bi->bmiHeader.biSize        = sizeof(bi->bmiHeader);
++    bi->bmiHeader.biWidth       = (LONG)s_fb_width;
++    bi->bmiHeader.biHeight      = -(LONG)s_fb_height;   /* top-down */
++    bi->bmiHeader.biPlanes      = 1;
++    bi->bmiHeader.biBitCount    = 32;
++    bi->bmiHeader.biCompression = BI_RGB;
++}
++
++/* The window, where RECOMP_WINDOW_RECT and RECOMP_FULLSCREEN say: this
++ * process's own or, in the cover's process, the cover. */
++static HWND fb_open_window(void)
+ {
++    const char *cls = s_is_cover ? COVER_CLASS : "XboxRecompFramebuffer";
+     HWND hwnd;
+-    HDC hdc;
+-    BITMAPINFO bi;
+     RECT r;
+-    int fb_pinned;
+-
+-    (void)unused;
+ 
+     {
+         WNDCLASSA wc;
+@@ -507,7 +1071,8 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+         wc.lpfnWndProc   = fb_wndproc;
+         wc.hInstance     = GetModuleHandleA(NULL);
+         wc.hCursor       = LoadCursorA(NULL, IDC_ARROW);
+-        wc.lpszClassName = "XboxRecompFramebuffer";
++        wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
++        wc.lpszClassName = cls;
+         RegisterClassA(&wc);
+     }
+     {
+@@ -530,31 +1095,57 @@ static DWORD WINAPI fb_thread(LPVOID unused)
                                 && r.bottom - r.top <= work.bottom - work.top))
                  break;
          }
@@ -5715,28 +5945,63 @@ index cee70c0..8a415b6 100644
 +            if (pr && sscanf(pr, "%d,%d,%d,%d", &px, &py, &pw, &ph) == 4 && pw >= 160 && ph >= 120) {
 +                wx = px; wy = py; ww = pw; wh = ph;
 +            }
-+            hwnd = CreateWindowExA(0, "XboxRecompFramebuffer", "Xbox Recomp - Framebuffer",
-+                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, wx, wy, ww, wh,
-+                                   NULL, NULL, GetModuleHandleA(NULL), NULL);
++            {
++                char title[96] = "Xbox Recomp - Framebuffer";
++                WideCharToMultiByte(CP_ACP, 0, s_title, -1, title, sizeof title, NULL, NULL);
++                hwnd = CreateWindowExA(0, cls, title,
++                                       WS_OVERLAPPEDWINDOW | (s_cover ? 0 : WS_VISIBLE), wx, wy, ww, wh,
++                                       NULL, NULL, GetModuleHandleA(NULL), NULL);
++            }
++            if (hwnd && s_cover)        /* right behind the cover, which keeps the keyboard */
++                SetWindowPos(hwnd, s_cover, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 +        }
 +        s_fb_hwnd = hwnd;
      }
++    if (hwnd) {
++        const char *fs = getenv("RECOMP_FULLSCREEN");
++        if (fs && *fs && *fs != '0')
++            fb_toggle_fullscreen(hwnd);
++    }
++    return hwnd;
++}
++
++static DWORD WINAPI fb_thread(LPVOID unused)
++{
++    HWND hwnd;
++    HDC hdc;
++    BITMAPINFO bi;
++    int fb_pinned, shown = 0;
++
++    (void)unused;
++    cover_look();
++    hwnd = fb_open_window();
      if (!hwnd) {
          InterlockedExchange(&s_fb_running, 0);
 +        if (xbox_fb_premenu) xbox_fb_premenu(NULL, NULL);
          return 0;
      }
      hdc = GetDC(hwnd);
-@@ -547,6 +945,8 @@ static DWORD WINAPI fb_thread(LPVOID unused)
-         if (fs && *fs && *fs != '0')
-             fb_toggle_fullscreen(hwnd);
-     }
-+    if (xbox_fb_premenu)
+-    {
+-        const char *fs = getenv("RECOMP_FULLSCREEN");
+-        if (fs && *fs && *fs != '0')
+-            fb_toggle_fullscreen(hwnd);
++    if (xbox_fb_premenu) {
++        cover_leave(hwnd);
 +        xbox_fb_premenu(hwnd, hdc);
+     }
+-
+-    memset(&bi, 0, sizeof(bi));
+-    bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
+-    bi.bmiHeader.biWidth       = (LONG)s_fb_width;
+-    bi.bmiHeader.biHeight      = -(LONG)s_fb_height;   /* top-down */
+-    bi.bmiHeader.biPlanes      = 1;
+-    bi.bmiHeader.biBitCount    = 32;
+-    bi.bmiHeader.biCompression = BI_RGB;
++    fb_bitmapinfo(&bi);
  
-     memset(&bi, 0, sizeof(bi));
-     bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
-@@ -572,12 +972,18 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+     s_rgb = (uint32_t *)calloc((size_t)s_fb_width * s_fb_height, 4);
+     /* A window pinned to one address shows that memory and nothing else. */
+@@ -572,12 +1163,18 @@ static DWORD WINAPI fb_thread(LPVOID unused)
              TranslateMessage(&msg);
              DispatchMessageA(&msg);
          }
@@ -5755,7 +6020,7 @@ index cee70c0..8a415b6 100644
              paced = fb_show(hwnd, hdc, &bi);
          } else if (s_fb_va && s_fb_pitch && s_rgb) {
              /* No flip yet, or pinned with RECOMP_FB_VA: read guest memory as
-@@ -587,7 +993,19 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -587,8 +1184,25 @@ static DWORD WINAPI fb_thread(LPVOID unused)
              fb_convert(src, s_fb_pitch / s_fb_width);
              if (!fb_pinned)
                  fb_overlay();
@@ -5771,10 +6036,16 @@ index cee70c0..8a415b6 100644
 +                memset(s_rgb, 0, (size_t)s_fb_width * s_fb_height * 4);
 +                fb_loading_draw();
 +                fb_show(hwnd, hdc, &bi);
++                shown++;
 +            }
          }
++        if (s_cover_go && (paced || shown > 1 || s_flips))
++            cover_leave(hwnd);
++        if (s_cover_quit && WaitForSingleObject(s_cover_quit, 0) == WAIT_OBJECT_0)       /* the cover was closed */
++            SendMessageA(hwnd, WM_CLOSE, 0, 0);
          {
              /* One dump a few seconds in, so the title has had time to render
+              * something rather than catching the first blank frame.
 diff --git a/tools/recomp/lifter.py b/tools/recomp/lifter.py
 index 02387bf..149200a 100644
 --- a/tools/recomp/lifter.py

@@ -534,21 +534,18 @@ static void wd_report(const char *what)
 static volatile LONG s_wd_step;         /* where the start is, for the log */
 static void wd_start_again(void)
 {
-    STARTUPINFOA si; PROCESS_INFORMATION pi;
-    char exe[MAX_PATH], buf[96];
+    extern void xbox_FramebufferStartAgain(const char *label);
+    char buf[96];
     const char *e = getenv("DS_START_TRY");
     int n = e ? atoi(e) : 0;
 
-    if (n >= 2 || !GetModuleFileNameA(NULL, exe, sizeof exe))
+    if (n >= 2)
         return;
     snprintf(buf, sizeof buf, "%d", n + 1);
     SetEnvironmentVariableA("DS_START_TRY", buf);
     snprintf(buf, sizeof buf, "[START] no first frame (step %ld): starting again, try %d\r\n", (long)s_wd_step, n + 2);
     wd_out(buf);
-    memset(&si, 0, sizeof si);
-    si.cb = sizeof si;
-    if (CreateProcessA(exe, GetCommandLineA(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
-        TerminateProcess(GetCurrentProcess(), 0);
+    xbox_FramebufferStartAgain(NULL);
 }
 
 /* Before the game's own threads run: wait for the process that started this
@@ -576,7 +573,8 @@ static void ds_graphics_first(void)
     if (!getenv("RECOMP_GL") || getenv("DS_NO_GL_FIRST"))
         return;
     s_wd_step = 2;
-    if (getenv("DS_TEST_START_HANG") && !getenv("DS_START_TRY"))
+    if (getenv("DS_TEST_START_HANG") && !getenv("DS_START_TRY")
+        && (atoi(getenv("DS_TEST_START_HANG")) != 2 || getenv("RECOMP_COVER_ID")))      /* 2: only after a level change */
         Sleep(INFINITE);
     w = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 16, 16, NULL, NULL, GetModuleHandleA(NULL), NULL);
     dc = w ? GetDC(w) : NULL;
@@ -804,6 +802,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     (void)hPrevInstance;
     (void)lpCmdLine;
     (void)nCmdShow;
+
+    {   /* started only to keep a window up between two levels? */
+        extern int xbox_FramebufferCover(void);
+        /* Loading is a black screen, as in Rogue Leader and Rebel Strike. */
+        if (!getenv("DS_LOADING_NOTICE"))
+            _putenv("RECOMP_NO_LOADING_NOTICE=1");
+        if (xbox_FramebufferCover())
+            return 0;
+    }
 
     /* Unbuffered output for immediate visibility during debugging */
     setvbuf(stdout, NULL, _IONBF, 0);
