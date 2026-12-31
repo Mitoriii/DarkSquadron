@@ -1,13 +1,13 @@
-# A tag that starts with v (v0.54) publishes a release: the launcher, compiled here from the tagged
+# A version number as a tag, without a v (0.54.0), publishes a release: the launcher, compiled here from the tagged
 # sources, in a zip with the installer. The game is not in it and is not compiled here: that takes
 # the prototype, which only the player has, so the launcher does it on the player's PC.
-# A tag with a dash (v0.55-beta1) makes a pre-release.
+# A tag with a dash (0.55.0-beta1) makes a pre-release.
 # A change to the launcher or to this file on main is only built; so is a run started by hand.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+-*']
     branches: [main]
     paths: ['launcher/gui/**', '.github/workflows/release.yml']   # not looked at for tags
   workflow_dispatch:

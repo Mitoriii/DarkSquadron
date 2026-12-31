@@ -34,7 +34,7 @@ unknown publisher, as the program is not signed: More info, then Run anyway.
 
 The launcher is built from `launcher/gui` (`launcher/gui/build.sh`, on Linux with MinGW-w64).
 It is not in the repository itself, like any executable.
-To publish a version, push a tag that starts with `v` (`git tag v0.54 && git push origin v0.54`):
+To publish a version, push its number as a tag (`git tag 0.54.0 && git push origin 0.54.0`):
 [a workflow](.github/workflows/release.yml) builds the launcher and puts the archive in the
 [releases](https://github.com/Mitoriii/DarkSquadron/releases).
 
