@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 47, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 48, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -48,6 +48,17 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 48
+- First Strike is easier. One X-wing at a time comes after you, two once the
+  corvettes leave, instead of two or three. They are slower than your TIE at
+  full speed, turn wider and hit less hard. After eight seconds on your tail
+  they leave you alone for ten.
+- A barrel roll shakes the X-wings off (hold L1 or R1 / LB or RB and push the
+  left stick sideways for about a second).
+- The X-wings' cutscene: they arrive in pairs, well above the valley.
+- The three corvettes no longer climb in file: each has its own course, height
+  and speed.
 
 New in trial 47
 - First Strike opens straight on its first cutscene.

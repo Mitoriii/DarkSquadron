@@ -489,6 +489,14 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - `player_only` = 2 in an edit: others can wear the object down, only the player finishes it.
 - `none_left()`: X-wings can hit the ground; the phase ends when there are not enough of them left.
 
+- Trial 48: three paths, one for each corvette (`convoy_paths()`): 727, and 720 and 721, which nothing
+  uses in this mission (+0x90 of a freighter's record = its path). A longer path is cut down to nine
+  control points; its numbers' offset is read after its own count of knots (+0xB8 + 4 * (points - 2)).
+  Writing a place into a freighter does nothing: the game works it out from the path every frame.
+- Trial 48: `hunters_tick()` gives the player one X-wing (two with the convoy) for 8 seconds of close
+  pursuit, then 10 seconds of peace; `ds_rolling()` (a roll held 0.7 s) shakes them off.
+  `flight_tick()` flies 711 to 714 in two pairs during their cutscene; let alone they dive into the valley.
+
 ## Music (trial 47)
 
 - `src/ds_voice.c`, `tune_*`: one thread mixes `music\mission-<n>.ogg` and `music\pause.ogg`. The

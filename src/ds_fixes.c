@@ -2123,6 +2123,8 @@ extern void (*xbox_PadLayout)(int pad, uint8_t *report);
 extern uint32_t ds_player_craft(void);
 extern float ds_ground_under(float x, float z);
 static volatile int cam_rx, cam_ry; static volatile int roll_held, brake_held; static int ds_feel = 1;
+static volatile int stick_x;
+int ds_rolling(void) { return roll_held && abs(stick_x) > 16000; }
 #define SHUTTLE 16
 static int craft_flies(void)
 {
@@ -2178,7 +2180,7 @@ static void pad_layout(int pad, uint8_t *r)
     if (!craft_flies() || MEM8(0x9ED572)) return;               /* the pause menu: buttons as they are */
     x = r[6]; y = r[7];
     if (r[9] > r[8]) r[8] = r[9];                               /* white = black: roll */
-    r[9] = 0; roll_held = r[8] > 40;
+    r[9] = 0; roll_held = r[8] > 40; stick_x = (int16_t)(r[12] | r[13] << 8);
     brake_held = r[10];
     if (MEM32(0x9EB8B4) == SHUTTLE && ds_feel) r[10] = 0;       /* its brake is craft_feel's */
     if (x > 40) r[2] |= 0x80;                                   /* X = right stick click */
