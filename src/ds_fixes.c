@@ -1645,6 +1645,7 @@ void sub_0010A2E0(void)
         g_eax = 0xFFFFFFFFu; g_esp += 12;       /* ret 8 */
         return;
     }
+    if (c > 0x10000 && hit > 0x10000) { extern uint32_t ds_campaign_hull(uint32_t); g_ecx = ds_campaign_hull(c); }
     sub_0010A2E0_orig();
 }
 

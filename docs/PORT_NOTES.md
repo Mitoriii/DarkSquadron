@@ -476,6 +476,17 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - Trial 46, `src/ds_campaign.c`: three of the five (715 to 717) fly, as a convoy, and come on with
   their objective. `pk_first_strike` sets where they start on their path (+0xA8) and their speed
   (+0xC0, 18 instead of 50); 400 hit points instead of 60.
+- Trial 58: the three of the convoy are no longer freighters. `city_level` writes the space battle's
+  corvette record (type 116, record 35 of `prototype_online03_lvl/01`) over 715 to 717 and keeps their
+  serial, place, path and movement; both types share their layout up to +0xF4. The class brings the
+  engine glow and the guns.
+- A corvette is three objects with one serial: the ship (flag 0x80000 at +0x13C, it moves on the path) and
+  two turrets (flag 0x200000, 400 hit points each). The game takes one turret away with the ship and
+  leaves the other hanging. `ds_objects()` keeps the turrets apart, so that only ships are counted and
+  aimed at; `guns_tick()` destroys the one left over; `ds_campaign_hull()` sends hits on a turret to the
+  hull (First Strike only: Fleet Action keeps the prototype's behaviour there).
+- Trial 58: `CITY_PARKED` keeps three records of the city off the stage in missions 1 and 2: 459 and 460,
+  two parked flights of four TIEs, and 35, "ImperialATSTLoader001".
 - The section table of a level is a tree: an entry whose 4th field is 128 is a folder, and its 5th
   field is where its own table ends. `h16` is such a folder and holds `streamInfo`, the ground.
   Trial 45 wrote it as a plain section, and the city lost its ground. `lv_build` in

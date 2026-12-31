@@ -39,6 +39,8 @@ SPARE_FLOCKS = [7] * 6                  # copies of record 7 (the A-wing flight)
 
 FALCON = b'millenniumfalcon_wm\0'       # model names in the freighters' records
 CORVETTE = b'blockaderunnergold\0\0'
+CORVETTE_RECORD = 35                    # one of the battle's corvettes
+CONVOY = (715, 716, 717)                # the freighters that become corvettes
 ESCORT = 709                            # the city's first X-wing, copied for the convoy's escort
 ESCORTS = 6
 DATA = []                               # the data folder, set by main
@@ -180,9 +182,18 @@ def city_level(entry):
     """The city level with the Blockade Runner (the Rebel corvette of the
     space battle) in place of the Millennium Falcon that the prototype uses
     for its five freighters. The name of the model is in the record of each
-    freighter; the model's key and its textures join those of the level."""
+    freighter; the model's key and its textures join those of the level.
+    The first three, First Strike's convoy, become the battle's corvettes
+    altogether (type 116): with their guns and the glow of their engines."""
     battle = lvbuild.lv_split(entry('prototype_online03_lvl/00'))
     corvette = dict(battle)['BlockadeRunnerGold_dref']
+    ships = dict(lvbuild.lv_split(entry('prototype_online03_lvl/01')))['dat']
+    n_named, absolute = struct.unpack_from('<2I', ships, 0x6C)
+    at = struct.unpack_from('<%dI' % n_named, ships, absolute)[CORVETTE_RECORD - 1]
+    kind, serial, size = struct.unpack_from('<3I', ships, at)
+    if (kind, serial) != (116, CORVETTE_RECORD):
+        raise SystemExit('the space battle has no corvette %d' % CORVETTE_RECORD)
+    ship = ships[at:at + size]
     pool = open(os.path.join(DATA[0], 'bData.pool'), 'rb')
     count = struct.unpack('<I', pool.read(4))[0]
     pool.seek(12)
@@ -221,6 +232,11 @@ def city_level(entry):
                 if i >= 0:
                     blob[i:i + len(FALCON)] = CORVETTE
                     renamed += 1
+                    if serial in CONVOY:            # the place, the path and the pace stay the freighter's
+                        new = bytearray(ship)
+                        for lo, hi in ((0x04, 0x08), (0x10, 0x34), (0x90, 0xB4), (0xB4, 0xD0)):
+                            new[lo:hi] = blob[at + lo:at + hi]
+                        blob[at:at + len(new)] = new
             if renamed != 5:
                 raise SystemExit('the city level has %d freighters, 5 expected' % renamed)
             blob, first = add_records(blob, [ESCORT] * ESCORTS)

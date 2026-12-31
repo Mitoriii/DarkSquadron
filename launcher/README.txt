@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 55, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 58, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -51,6 +51,13 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 58
+- First Strike: the three corvettes are now the real ones, those of Fleet Action. Their
+  engines glow and their two turrets fire. They are as tough as before: a shot that
+  lands on a turret counts on the hull, and the turrets go down with their ship.
+- First Strike and Hammer Fall: the eight TIE Fighters and the walker transport that
+  hung motionless in the distance behind the city are gone.
 
 New in trial 57
 - First Strike, second cutscene: the four X-wings climbing under the Star Destroyer are
