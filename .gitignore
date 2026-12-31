@@ -14,6 +14,5 @@ log.txt
 # The menu's background and scenes: pictures from games, each player's own copy
 launcher/menu/background.png
 launcher/menu/scene*.png
-launcher/menu/*.mjpeg
 # The bridge: data of another build of the game
 *.pak

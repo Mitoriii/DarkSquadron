@@ -317,7 +317,7 @@ before the game: `main.c` calls `ds_menu_boot()`, which opens the window and wai
 - Film (trial 55): `menu\video.mjpeg`, if there is one, plays in a loop in the place of the scenes.
   It is JPEG pictures one after the other, 24 a second (`FILM_FPS`), without sound, read with
   stb_image: no video library. The opening is 820 x 660; ours is 656 x 528, about 24 MB. It is cut from clips
-  of the game, so it is not in the repository. `tools/make_menu_video.py` holds the list of shots
+  of the game and is in `launcher/menu`; the installer puts it in place. `tools/make_menu_video.py` holds the list of shots
   and makes a loop whose last shot melts into the first; then
   `ffmpeg -i loop.mkv -c:v mjpeg -q:v 4 -pix_fmt yuvj420p -f mjpeg video.mjpeg`.
 - `tools/dev/title.sh` walks through it; `DS_HIDE_HUD=1` hides the game's display, for pictures.
