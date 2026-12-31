@@ -534,6 +534,10 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - DirectSound (all levels): its raised interrupt level (`sub_004922EC`, `sub_0049230E`) and its deferred
   routine (`sub_0049B98E`) now share the lock of the "lists busy" counter (`snd_take`, trial 40). With
   `DS_SOUND_HOLD=200`, six starts of First Strike: 1,000 to 2,000 collisions each, none too long, no freeze.
+- Trial 57: that freeze came back once in a test all the same: the deferred routine going round a voice list
+  (`sub_0049B29B`) for ever, the lock in hand. What damages the list is not known. `ds_sound_walk()` now counts
+  the walk, makes the list again from its backward links and logs `[DS] sound: list ... had no end`.
+  `DS_TEST_SOUND_KNOT=<n>` ties such a knot at the n-th walk that meets a voice.
 
 - Trial 50: `START_AT` in `pk_first_strike` moves the player's start (record 1, type 10) and its wingmen's
   leaders (705 to 708): place at +0x10, heading in degrees at +0x20 (0 = towards +z). The Star Destroyer is
@@ -613,7 +617,8 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   The shots here are new and follow the trailer cameras' style.
 - `src/ds_campaign.c`, `cut_*`: 2.2 s after an objective is met, two shots of 3.6 s show the next
   one; two of 4.2 s close the mission before the results (First Strike, trial 51: the second alone for
-  the X-wings and for the end). A phase without a `goal` has none.
+  the X-wings and for the end; trial 57: the X-wings' shot is of 711's pair, which comes on stage a frame
+  or two after the cutscene begins and is waited for). A phase without a `goal` has none.
 - `src/ds_fixes.c`: the hook on `sub_0003B380` gives the picture's camera its place (`ds_cut_camera`);
   `pad_layout` deadens the pad, and START skips. The HUD flag is `0x9B494F`.
 - Meanwhile the player's craft is held in place and cannot be hit, and the mission clocks leave the

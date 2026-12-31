@@ -2073,6 +2073,45 @@ void sub_0049B98E(void)
     snd_leave();
 }
 
+/* The deferred routine's walk over the three lists of voices (sub_0049B29B,
+ * heads at DirectSound object + 0x488, 0x490 and 0x498; a node is next, prev).
+ * It ends when it is back at the head, and only then. Seen in First Strike
+ * (once in trial 57's tests, once before trial 49): it never
+ * was, with the lists' turn taken, so everything else waited for it and the
+ * picture stopped. That is what a list gives whose head still leads to a voice
+ * which has been taken off: such a voice leads to itself. What leaves it so has
+ * not been found. So the walk is counted; when it goes on for longer than
+ * there are voices, the list is made again from its links the other way, or
+ * emptied when those are no better, and the walk ends.
+ * DS_TEST_SOUND_KNOT=<n>: such a knot is made at the n-th walk that meets a voice. */
+static int walk_steps;
+void ds_sound_walk_begin(uint32_t head)
+{
+    static int knot = -1; uint32_t v = MEM32(head);
+    walk_steps = 0;
+    if (knot < 0) { const char *e = getenv("DS_TEST_SOUND_KNOT"); knot = e ? atoi(e) : 0; }
+    if (knot > 0 && v != head && --knot == 0) {
+        fprintf(stderr, "[TEST] sound list %08X: voice %08X tied to itself\n", head, v);
+        MEM32(MEM32(v) + 4) = MEM32(v + 4);         /* the links back are right, the head's link on is not */
+        MEM32(v) = MEM32(v + 4) = v;
+    }
+}
+uint32_t ds_sound_walk(uint32_t ds, uint32_t head, uint32_t node)
+{
+    static int said; uint32_t last, p; int n;
+    int astray = node != head && node >= ds + 0x480 && node < ds + 0x4B0;      /* on another list, at its head: not a voice */
+    if (node == head || (!astray && ++walk_steps < 1024)) return node;
+    if (!astray) {
+        for (last = head, p = MEM32(head + 4), n = 0; p > 0x10000 && p != head && MEM32(p + 4) != p && n < 1024; n++) { last = p; p = MEM32(p + 4); }
+        if (p == head) {                            /* a whole ring, the other way */
+            for (last = head, p = MEM32(head + 4); p != head; p = MEM32(p + 4)) { MEM32(p) = last; last = p; }
+            MEM32(head) = last;
+        } else { n = 0; MEM32(head) = MEM32(head + 4) = head; }
+    } else n = -1;
+    if (said++ < 20) { fprintf(stderr, "[DS] sound: list %03X had no end at voice %08X, %s, %d voices kept\n", head - ds, node, astray ? "it leads to another list" : "made again", n); fflush(stderr); }
+    return head;
+}
+
 /* The status call. The wait above normally ends within 15 ms. A safety net,
  * should a voice still not answer: after half a second the state goes to the
  * log and a counter left behind is put right; after two the voice is called

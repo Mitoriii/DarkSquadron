@@ -1705,7 +1705,9 @@ static int cut_pick(void)
         if (!hit) continue;
         dx = MEMF(o + 0x88) - MEMF(pl + 0x88); dy = MEMF(o + 0x8C) - MEMF(pl + 0x8C); dz = MEMF(o + 0x90) - MEMF(pl + 0x90);
         d = dx * dx + dy * dy + dz * dz;
-        if (M.id == 0 && M.phase == 1 && e[i].type == 124) d = (int)e[i].serial == 713 ? 0 : 1 + d;     /* the second pair of flight_tick() */
+        if (M.id == 0 && M.phase == 1 && e[i].type == 124 && (int)e[i].serial != 711) continue;     /* flight_tick()'s leader, the other
+                                                   pair above, the Star Destroyer behind. It comes on stage a frame or two after the
+                                                   cutscene begins: waited for, whoever else is flying (709 and 710, over the city) */
         if (e[i].type == 127) d = -(float)(e[i].serial);         /* the convoy: its last ship first, still among the roofs */
         if (best < 0 || d < bd) { best = i; bd = d; }
     }
@@ -1898,7 +1900,7 @@ static void flight_tick(float now)
     static const float slot[4][3] = { { 0, 0, 0 }, { 29, -6, -25 }, { -120, 34, -70 }, { -151, 26, -96 } };     /* right, up, ahead */
     static ds_ent_t e[3000]; static float t, prev; uint32_t pl = 0; int i, n, k, j; const float f[3] = { 0.267f, 0.105f, -0.958f }, r[3] = { -0.963f, 0, -0.268f };
     float u[3];
-    if (M.id != 0 || M.phase != 1 || M.cut != 1) { t = 0; prev = now; return; }
+    if (M.id != 0 || M.phase != 1 || M.cut != 1) { t = 3.6f; prev = now; return; }     /* already on their way: nearer the Star Destroyer, out of its shadow */
     if (now > prev && now - prev < 0.5f) t += now - prev;
     prev = now;
     u[0] = f[1] * r[2] - f[2] * r[1]; u[1] = f[2] * r[0] - f[0] * r[2]; u[2] = f[0] * r[1] - f[1] * r[0];

@@ -52,6 +52,13 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 57
+- First Strike, second cutscene: the four X-wings climbing under the Star Destroyer are
+  back. The shot now waits for them, where it used to settle for whichever X-wing was
+  already flying over the city.
+- A rare freeze is gone: the sound engine could go round a damaged list of voices for
+  ever, with the picture stopped. The list is now repaired (log.txt says so).
+
 New in trial 56
 - After a won mission the game could stay on the loading notice for good: the graphics
   driver had not answered while the process of the mission was still closing. The next

@@ -11,7 +11,8 @@
 3. recomp_0001.c: one read of the CR3 register (a page-table walk that nothing
    calls) becomes a constant.
 4. DirectSound's "voice lists busy" counter (recomp_0129.c, recomp_0130.c): its
-   16 additions and subtractions go through ds_sound_busy() of src/ds_fixes.c.
+   16 additions and subtractions go through ds_sound_busy() of src/ds_fixes.c,
+   and the walk over its voice lists through ds_sound_walk().
    Two host threads doing them at once lost one, and the game froze.
 5. The mission selection on the Imperial bridge (recomp_0108.c, recomp_0109.c)
    has eight holograms instead of five, their clips chosen by src/ds_bridge.c.
@@ -114,7 +115,7 @@ def main(gen):
     text = text.replace(old, '    /* CR3 page-table walk; no page tables in the port and no direct caller. */\n    eax = 0;\n')
     write(path, text)
 
-    busy = 0
+    busy = walks = 0
     for name in ('recomp_0129.c', 'recomp_0130.c'):
         path = os.path.join(gen, name)
         parts = re.split(r'(?m)^(?=void sub_[0-9A-F]{8}\w*\(void\)$)', read(path))
@@ -124,9 +125,19 @@ def main(gen):
                 parts[i], n = re.subn(r'MEM32\((\w+) \+ 0x84\) = MEM32\(\1 \+ 0x84\) ([+-]) 1;',
                                       r'ds_sound_busy(&MEM32(\1 + 0x84), \g<2>1);', part)
                 busy += n
-        write(path, 'void ds_sound_busy(volatile unsigned int *count, int step);\n' + ''.join(parts))
+            if m and m.group(1) == '0049B29B':      # the walk over the three voice lists: bounded, see ds_sound_walk()
+                for old, new in (('loc_0049B2B6: ;\n    edi = MEM32(ebx);\n', 'loc_0049B2B6: ;\n    ds_sound_walk_begin(ebx);\n    edi = MEM32(ebx);\n'),
+                                 ('loc_0049B2DA: ;\n', 'loc_0049B2DA: ;\n    edi = ds_sound_walk(esi, ebx, edi);\n')):
+                    if parts[i].count(old) != 1:
+                        raise SystemExit('DirectSound: the voice list walk is not as expected')
+                    parts[i] = parts[i].replace(old, new)
+                walks += 1
+        write(path, 'void ds_sound_busy(volatile unsigned int *count, int step);\nvoid ds_sound_walk_begin(unsigned int head);\n'
+                    'unsigned int ds_sound_walk(unsigned int ds, unsigned int head, unsigned int node);\n' + ''.join(parts))
     if busy != 16:
         raise SystemExit('DirectSound: expected 16 changes of the busy counter, found %d' % busy)
+    if walks != 1:
+        raise SystemExit('DirectSound: the routine that walks the voice lists was not found')
     bridge(gen)
     print('generated code fixed: %d functions renamed, %d counter changes made atomic, recomp_types.h and recomp_0001.c patched' % (done, busy))
 
