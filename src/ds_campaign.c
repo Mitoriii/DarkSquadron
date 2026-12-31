@@ -100,6 +100,27 @@ static int ds_objects(ds_ent_t *e, int max, uint32_t *player)
     return n;
 }
 
+/* A destroyed sensor balloon goes down as an object of its own (vtable
+ * 0x552EAC), which used to lie on the ground until its time was up: +0x1AC is
+ * set when it touches something, +0x19C is the seconds it has left. It blows
+ * up there and then, with the balloon's own explosion. */
+extern void sub_002F15E0(void);         /* ecx = an object, edx = an effect's name: play it there */
+int ds_balloon_down;                    /* frames during which one may be falling */
+void ds_balloon_tick(void)
+{
+    static ds_ent_t e[3000]; int i, n;
+    if (ds_balloon_down <= 0) return;
+    ds_balloon_down--;
+    n = ds_objects(e, 3000, NULL);
+    for (i = 0; i < n; i++) {
+        uint32_t o = e[i].obj;
+        if (MEM32(o) != 0x552EAC || !MEM8(o + 0x1AC) || MEMF(o + 0x19C) <= 0) continue;
+        ds_call(sub_002F15E0, o, 0x562CD0, 0, 0);       /* VFX_bespinbaloonXplo */
+        MEMF(o + 0x19C) = 0;                            /* its last update removes it */
+        if (getenv("DS_KILLLOG")) { fprintf(stderr, "[KILL] a balloon hits the ground at %.0f %.0f %.0f\n", MEMF(o + 0x88), MEMF(o + 0x8C), MEMF(o + 0x90)); fflush(stderr); }
+    }
+}
+
 /* The craft player 0 flies, looked up again now and then. */
 uint32_t ds_player_craft(void)
 {
@@ -1388,12 +1409,13 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
  * else. In a mission, fire from the player's own side does nothing. */
 int ds_campaign_player_dmg(uint32_t attacker, int kind, int dmg)
 {
+    uint32_t serial = 0;
     const ds_mission_t *m = M.on == 1 && M.id >= 0 && M.id < N_MISSIONS ? &missions[M.id] : 0;
     if (m && (M.cut || M.t_next > 0)) return 0;                 /* a cutscene, or the moment before it */
     if (!m || attacker < 0x10000) return dmg;
     if (m->team && (int)MEM32(attacker + 0xD0) == m->team && (kind == 1 || kind == 2 || kind == 3)) return 0;
     if (M.id == 0 && kind != 1 && dmg > 1) dmg = (dmg + 1) / 2;          /* First Strike forgives: walls, blasts and wrecks hurt half as much */
-    if (m->xwing_pct && kind == 1 && ds_object_type(attacker, 0) == 124) { dmg = dmg * m->xwing_pct / 100; if (dmg < 1) dmg = 1; }
+    if (m->xwing_pct && kind == 1 && ds_object_type(attacker, &serial) == 124) { dmg = dmg * (M.id == 0 && serial >= ESCORT_FIRST && serial < ESCORT_FIRST + ESCORTS ? 25 : m->xwing_pct) / 100; if (dmg < 1) dmg = 1; }
     return dmg;
 }
 
@@ -1915,7 +1937,7 @@ static void escort_tick(float now)
         c = ship[k / 2];
         if (!W.hp[k]) W.hp[k] = (int)MEM32(o + 0xD4);
         if (pl && c) for (j = 0; j < 3; j++) d += (MEMF(pl + 0x88 + 4 * j) - MEMF(c + 0x88 + 4 * j)) * (MEMF(pl + 0x88 + 4 * j) - MEMF(c + 0x88 + 4 * j));
-        if (!M.cut && (!c || (int)MEM32(o + 0xD4) < W.hp[k] || (int)MEM32(c + 0xD4) < (int)MEM32(c + 0xD8) || (pl && d < 520.0f * 520.0f) || (k < 2 && now - W.since > 7))) {
+        if (!M.cut && (!c || (int)MEM32(o + 0xD4) < W.hp[k] || (int)MEM32(c + 0xD4) < (int)MEM32(c + 0xD8) || (pl && d < 650.0f * 650.0f) || (k < 2 && now - W.since > 7))) {
             W.freed[k] = W.freed[k ^ 1] = 1;
             CLOG("escort %d and its wingman break off at %.1f s, %.0f from the player", k, now, sqrtf(d));
             if (!W.told) { W.told = 1; radio("The escort is breaking formation. The corvettes are exposed.", now); }
@@ -1935,16 +1957,25 @@ static void escort_tick(float now)
  * mission. In First Strike they are flown from here: round and round above
  * the city, which they never leave, each after the wingman (type 138) nearest to
  * it. The object holds the id of what it fires at (+0x3A0) and of what it flies
- * at (+0x1CC): a wingman, never the player. The game does the firing. */
+ * at (+0x1CC): a wingman, never the player. The game does the firing.
+ * The escort, once it has broken formation, does the same round its corvettes
+ * instead of the city, and turns on the player when he is near them: one X-wing
+ * at a time, for a pass of a few seconds, then a rest. */
 #define CITY_X 11350.0f
 #define CITY_Z 7250.0f
 #define CITY_R 1050.0f
 #define PATROL_SPEED 78.0f
 #define PATROL_TURN  0.62f                      /* radians a second */
+#define GUARD_R 1000.0f                         /* the player this near a corvette is attacked */
+#define PASS_TIME 6.0f
+#define PASS_REST 4.0f
+#define PASS_SPEED 104.0f
+#define PASS_TURN 0.85f
+static struct { int serial, passes; float until, rest; } guard;
 static struct wing { uint32_t o; int serial; float p[3], yaw, pitch, bank, away, goal[2]; } wings[16];
 static void patrol_tick(float now)
 {
-    static ds_ent_t e[3000]; static float prev, said; uint32_t pl = 0, foe[24], bal[8]; int i, j, k, n, nf = 0, nb = 0; float dt = now - prev;
+    static ds_ent_t e[3000]; static float prev, said; uint32_t pl = 0, foe[24], bal[8], ship[3] = {0}, near = 0; int i, j, k, n, nf = 0, nb = 0, pick = 0; float dt = now - prev, gd = 1e30f;
     if (M.id != 0 || getenv("DS_NO_HUNT")) return;
     prev = now;
     if (dt <= 0 || dt > 0.5f) return;
@@ -1955,11 +1986,30 @@ static void patrol_tick(float now)
         if (o == pl || !e[i].handler || (int)MEM32(o + 0xD4) <= 0 || (MEM32(o + 0x13C) & 0x400000u)) continue;
         if (e[i].type == 138 && nf < 24) foe[nf++] = o;
         if (e[i].type == 70 && nb < 8) bal[nb++] = o;
+        if (e[i].serial >= 715 && e[i].serial <= 717) ship[e[i].serial - 715] = o;
+    }
+    if (M.phase != 2) memset(&guard, 0, sizeof guard);
+    else if (pl) {                              /* whose turn it is to go for the player */
+        for (j = 0; j < 3; j++) if (ship[j]) {
+            float d = 0; for (k = 0; k < 3; k++) d += (MEMF(pl + 0x88 + 4 * k) - MEMF(ship[j] + 0x88 + 4 * k)) * (MEMF(pl + 0x88 + 4 * k) - MEMF(ship[j] + 0x88 + 4 * k));
+            if (d < GUARD_R * GUARD_R) near = 1;
+        }
+        if (guard.serial && (now > guard.until || !near)) { guard.serial = 0; guard.rest = now + PASS_REST; }
+        if (!guard.serial && near && now >= guard.rest) for (i = 0; i < n; i++) {
+            uint32_t o = e[i].obj; float d; k = (int)e[i].serial - ESCORT_FIRST;
+            if (k < 0 || k >= ESCORTS || !W.freed[k] || e[i].type != 124 || !e[i].handler || (int)MEM32(o + 0xD4) <= 0) continue;
+            d = fabsf(MEMF(o + 0x88) - MEMF(pl + 0x88)) + fabsf(MEMF(o + 0x90) - MEMF(pl + 0x90)); if (d < 250) d += 600;
+            if (d < gd) { gd = d; pick = (int)e[i].serial; }
+        }
+        if (pick) { guard.serial = pick; guard.until = now + PASS_TIME; guard.passes++; CLOG("escort %d attacks, pass %d, %.0f away, %.1f s", pick - ESCORT_FIRST, guard.passes, gd, now); }
     }
     for (i = 0; i < n; i++) {
-        uint32_t o = e[i].obj, best = 0; struct wing *w = 0; float gx, gz, gy, dx, dz, d, bd = 1e30f, want, turn, ground, f[3], r[3], u[3], cb, sb;
+        uint32_t o = e[i].obj, best = 0, c = 0; int att; float cx = CITY_X, cz = CITY_Z, cr = CITY_R; struct wing *w = 0; float gx, gz, gy, dx, dz, d, bd = 1e30f, want, turn, ground, f[3], r[3], u[3], cb, sb;
         k = (int)e[i].serial - ESCORT_FIRST;
         if (e[i].type != 124 || !e[i].handler || (int)MEM32(o + 0xD4) <= 0 || (MEM32(o + 0x13C) & 0x400000u) || (k >= 0 && k < ESCORTS && !W.freed[k])) continue;
+        att = guard.serial && guard.serial == (int)e[i].serial;
+        if (k >= 0 && k < ESCORTS) for (j = 0; j < 3 && !c; j++) c = ship[(k / 2 + j) % 3];
+        if (c) { cx = MEMF(c + 0x88); cz = MEMF(c + 0x90); cr = 800; }
         for (j = 0; j < 16 && !w; j++) if (wings[j].o == o && wings[j].serial == (int)e[i].serial) w = &wings[j];
         if (!w) {
             for (j = 0; j < 16 && !w; j++) if (!wings[j].o || wings[j].serial == (int)e[i].serial) w = &wings[j];
@@ -1976,9 +2026,10 @@ static void patrol_tick(float now)
             dx = MEMF(foe[j] + 0x88) - w->p[0]; dz = MEMF(foe[j] + 0x90) - w->p[2]; d = sqrtf(dx * dx + dz * dz) + 260.0f * ((j + e[i].serial) % 3);
             if (d < bd) { bd = d; best = foe[j]; }
         }
+        if (att) { best = pl; w->away = 0; cr = 1500; }
         MEM32(o + 0x1CC) = MEM32(o + 0x3A0) = best ? MEM32(best + 4) : 0;
         if (w->away > 0) w->away -= dt;
-        gx = w->goal[0]; gz = w->goal[1]; gy = 215.0f + 28.0f * (e[i].serial % 5);
+        gx = w->goal[0]; gz = w->goal[1]; gy = c ? MEMF(c + 0x8C) + 30.0f + 25.0f * (k % 3) : 215.0f + 28.0f * (e[i].serial % 5);
         if (best && w->away <= 0) {
             gx = MEMF(best + 0x88); gz = MEMF(best + 0x90); gy = MEMF(best + 0x8C);
             dx = gx - w->p[0]; dz = gz - w->p[2]; d = sqrtf(dx * dx + dz * dz);
@@ -1986,15 +2037,16 @@ static void patrol_tick(float now)
                 float a = w->yaw + 0.7f * (e[i].serial & 1 ? 1 : -1);
                 w->away = 5.0f + e[i].serial % 4; w->goal[0] = w->p[0] + 700 * sinf(a); w->goal[1] = w->p[2] + 700 * cosf(a);
                 gx = w->goal[0]; gz = w->goal[1];
+                if (att) guard.until = 0;
             }
         } else if (!best && w->away <= 0) {
             float a = 2.399963f * (e[i].serial + (int)(now / 6));
-            w->away = 6; gx = w->goal[0] = CITY_X + 700 * sinf(a); gz = w->goal[1] = CITY_Z + 700 * cosf(a);
+            w->away = 6; gx = w->goal[0] = cx + (cr - 350) * sinf(a); gz = w->goal[1] = cz + (cr - 350) * cosf(a);
         }
-        dx = gx - CITY_X; dz = gz - CITY_Z; d = sqrtf(dx * dx + dz * dz);       /* the city's edge */
-        if (d > CITY_R - 250) { gx = CITY_X + dx * (CITY_R - 250) / d; gz = CITY_Z + dz * (CITY_R - 250) / d; }
-        dx = w->p[0] - CITY_X; dz = w->p[2] - CITY_Z; d = sqrtf(dx * dx + dz * dz);
-        if (d > CITY_R - 120) { gx = CITY_X; gz = CITY_Z; }
+        dx = gx - cx; dz = gz - cz; d = sqrtf(dx * dx + dz * dz);       /* the edge of the city, or of the convoy's guard */
+        if (d > cr - 250) { gx = cx + dx * (cr - 250) / d; gz = cz + dz * (cr - 250) / d; }
+        dx = w->p[0] - cx; dz = w->p[2] - cz; d = sqrtf(dx * dx + dz * dz);
+        if (d > cr - 120) { gx = cx; gz = cz; }
         want = atan2f(gx - w->p[0], gz - w->p[2]) - w->yaw;
         while (want > 3.14159f) want -= 6.28319f;
         while (want < -3.14159f) want += 6.28319f;
@@ -2005,9 +2057,9 @@ static void patrol_tick(float now)
             if (ahead > -60 && ahead < 420 && fabsf(side) < 190) turn = side > 0 ? -1.0f : 1.0f;
         }
         w->bank += (turn * 0.95f - w->bank) * fminf(1.0f, 2.2f * dt);
-        w->yaw += w->bank / 0.95f * PATROL_TURN * dt;
+        w->yaw += w->bank / 0.95f * (att ? PASS_TURN : PATROL_TURN) * dt;
         ground = ds_ground_under(w->p[0], w->p[2]); if (ground < 0) ground = 0;
-        gy = fmaxf(ground + 165, fminf(ground + 330, gy));
+        gy = fmaxf(ground + 165, c ? gy : fminf(ground + 330, gy));
         want = fmaxf(-0.30f, fminf(0.35f, (gy - w->p[1]) / 260.0f));
         w->pitch += (want - w->pitch) * fminf(1.0f, 1.3f * dt);
         f[0] = sinf(w->yaw) * cosf(w->pitch); f[1] = sinf(w->pitch); f[2] = cosf(w->yaw) * cosf(w->pitch);
@@ -2015,7 +2067,7 @@ static void patrol_tick(float now)
         u[0] = f[1] * r[2] - f[2] * r[1]; u[1] = f[2] * r[0] - f[0] * r[2]; u[2] = f[0] * r[1] - f[1] * r[0];
         cb = cosf(w->bank); sb = sinf(w->bank);
         for (j = 0; j < 3; j++) {
-            w->p[j] += f[j] * PATROL_SPEED * dt;
+            w->p[j] += f[j] * (att ? PASS_SPEED : PATROL_SPEED) * dt;
             MEMF(o + 0x88 + 4 * j) = w->p[j]; MEMF(o + 0x7C + 4 * j) = f[j];
             MEMF(o + 0x64 + 4 * j) = r[j] * cb - u[j] * sb; MEMF(o + 0x70 + 4 * j) = u[j] * cb + r[j] * sb;
         }
@@ -2091,6 +2143,7 @@ static void results(int won, const char *why, float now)
     static const unsigned char tint[4][3] = { {255, 255, 255}, {214, 140, 82}, {208, 214, 224}, {255, 208, 64} };
     clear_card(); M.t_card = 0;
     line(DS_LINE_CLOCK, "");
+    if (!won) goto end;                         /* the Game Over screen says it all */
     line(DS_LINE_TITLE, won ? "MISSION COMPLETE" : "MISSION FAILED");
     line(DS_LINE_SUB, won ? m->title : why);
 #define ROW(label, ...) do { line(DS_LINE_LABEL + row, label); sprintf(b, __VA_ARGS__); line(DS_LINE_VALUE + row, b); row++; } while (0)
@@ -2113,8 +2166,9 @@ static void results(int won, const char *why, float now)
         M.r_t = t; M.r_kills = (int)kills; M.r_shots = (int)shots; M.r_hits = (int)hits; M.r_lost = (int)lost;
         M.r_prestige = (int)MEM32(PROFILE + 4); M.r_medal = medal;
     }
+end:
     M.state = won ? S_WON : S_LOST;
-    M.t_over = now + (won ? 2.5f : 7.0f);
+    M.t_over = now + 2.5f;
     fprintf(stderr, "[CAMPAIGN] %s: %s%s%s | time %d:%02d, enemies %u, shots %u, hits %u, lives lost %u, prestige %d%s%s\n", m->title, won ? "MISSION COMPLETE" : "MISSION FAILED",
             won ? "" : ", ", won ? "" : why, (int)t / 60, (int)t % 60, kills, shots, hits, lost, (int)MEM32(PROFILE + 4), won ? ", " : "", won ? medals[medal] : "");
     fflush(stderr);
@@ -2146,7 +2200,7 @@ static void frame(void)
         return;
     case S_WON:
     case S_LOST:
-        if (M.state == S_WON && now < M.t_over + 12.0f && (said_n || now < said_until)) return;     /* the last words first */
+        if (now < M.t_over + (M.state == S_WON ? 12.0f : 6.0f) && (said_n || now < said_until)) return;     /* the last words first */
         if (now >= M.t_over) {
             M.t_over = now + 3600.0f;           /* once */
             ds_game_music_end();

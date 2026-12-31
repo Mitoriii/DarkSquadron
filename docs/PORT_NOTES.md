@@ -545,7 +545,7 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   The game still does the firing.
 - Trial 51: the convoy is lost when a corvette passes y 1150 (`convoy_left()`, `DS_ORBIT=y` to try another).
 
-## Combat area, Game Over and victory (trials 51 and 53)
+## Combat area, Game Over and victory (trials 51, 53 and 54)
 
 - The player manager ([0x9EB95C]) holds two boxes: inner, least +0x410C and most +0x4118; outer, +0x4124
   and +0x4130 (x, y, z). `sub_002A8F60` sets them; the levels leave them at 99999. Crossing the outer one
@@ -553,15 +553,32 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   the inner one's top is a soft ceiling. `zone_tick()` fills them; `DS_ZONE="x0,z0,x1,z1,top"`.
 - `frontend_lvl/01`, the menus of an earlier game, still loads and runs from the prototype's own data
   (`frontend:1` in startlvl.txt). `sub_003A5F80` changes its state (ecx = the front end, (state, how));
-  state 0x2B is "game over": title, music `mus_game_over`, then 0x2A, the figures of a mission.
+  state 0x2B is "game over": title, song `mus_game_over`, then 0x2A, the figures of a mission.
   `src/ds_gameover.c` starts it in a process of its own (`DS_GAMEOVER=1`), sends its first change of state
-  to 0x2B and starts the mission again when 0x2A comes.
+  to 0x2B. Since trial 54 it stays there: two more texts, "Retry mission" and "Abort mission", are added to
+  the page, the pad's reports are kept from the game (`ds_gameover_pad`) and only move the choice.
+- Music of the two screens: the program posts `mus_game_over` and `mus_mission_complete`, songs that
+  play samples streamed from `.vsmp` files, but the start of the streaming, 0x37E740, has no caller, and
+  what is behind it plays in fits when it is started by hand. `ds_gameover.c` decodes the samples itself: a
+  sample is a run of `MARF` blocks (size at +4), from +0x34 Vorbis packets, each after a 16-bit
+  length * 16. The two header packets are in the sound group in memory (`1DIV`, `DAEH`), whose table of
+  samples is at [0x9FB570 + 32 * group] (0x20 bytes each: id at +0, headers at +0x1C). `sub_0036AA50(id)`
+  gives file, place and size. Game Over is sample 0x136, victory 0x68 once, then 0x66 for ever.
 - Trial 53: state 0x28 is "mission successful": title, music, then 0x2A too, which waits for A. A won
   mission opens it (`DS_GAMEOVER=2`, its figures in `DS_RESULT="time kills shots hits lost prestige
   medal"`). The texts of the page are records of 0x6C at [[fe+4]+0x48], counted at [fe+0x10]+0x55:
   mission, heading, labels, figures, next medal's figures, its heading, medal, points, upgrades, score.
   `sub_003B2AE0` is let run, then `sub_0006EDD0` replaces them. Data +0x3678 is the medal: 1 none, 2 to
   4 bronze to gold. Characters 1, 2 and 3 in a text are its colours.
+
+## Balloons and escort (trial 54)
+
+- A dead balloon (type 70) is replaced by an object with vtable 0x552EAC, its cloth and what hangs from it.
+  +0x1AC is set when it touches something, +0x19C is the time it has left. `ds_balloon_tick()` plays
+  `VFX_bespinbaloonXplo` on it at that moment (`sub_002F15E0`: ecx object, edx effect name) and ends its time.
+- First Strike's escort (serials 736 to 741) circles the corvettes once freed (`patrol_tick`). While the player
+  is within `GUARD_R` of one, `guard` gives one X-wing at a time a pass of `PASS_TIME` seconds at him, then
+  `PASS_REST` seconds of rest. Its hits count 25 %, the other X-wings' 10 %.
 
 ## Cutscenes (trial 46)
 

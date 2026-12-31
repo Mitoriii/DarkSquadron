@@ -1508,6 +1508,7 @@ void sub_002B0D10(void)
     uint32_t prof = g_ecx, pt; int i, vis;
     sub_002B0D10_orig();
     if (ds_frame_hook) ds_frame_hook();
+    { extern void ds_balloon_tick(void); ds_balloon_tick(); }
     if (ds_gametext != 1 || !ds_line[0]) return;
     for (i = 0; i < DS_LINES; i++) {            /* DS_GAMETEXT_TEST<n>: a fixed line, for looking at the layout */
         char key[32]; const char *e;
@@ -1572,6 +1573,7 @@ void sub_0024BD20(void)
     if (logon < 0) logon = getenv("DS_KILLLOG") ? 1 : 0;
     if (logon) { fprintf(stderr, "[KILL] object %08X type %u serial %u team %u flags %08X attacker %08X by player %d%s\n",
                          obj, type, serial, team, fl, att, k1 != k0, (fl & 0x400000u) ? " (already credited)" : ""); fflush(stderr); }
+    if (game_on && type == 70) { extern int ds_balloon_down; ds_balloon_down = 60 * 30; }
     if (!game_on || (fl & 0x400000u)) return;
     ds_kill_count++;
     if (k1 != k0) ds_kill_by_player++;
@@ -2232,7 +2234,11 @@ static void pad_layout(int pad, uint8_t *r)
     }
 }
 /* The Game Over and victory screens (ds_gameover.c), which wait for A: START, Enter on the keyboard, does too. */
-static void pad_page(int pad, uint8_t *r) { if (pad == 0 && r[2] & 0x10) r[4] = 255; }
+static void pad_page(int pad, uint8_t *r)
+{
+    extern int ds_gameover_pad(uint8_t *r);     /* on the Game Over screen the pad only picks "Retry" or "Abort" */
+    if (pad == 0 && !ds_gameover_pad(r) && r[2] & 0x10) r[4] = 255;
+}
 void ds_pad_init(void)
 {
     const char *e = getenv("DS_PAD_LAYOUT");

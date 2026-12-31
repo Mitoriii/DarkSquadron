@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 53, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 54, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -21,7 +21,7 @@ the radio (the two lines of text above "Prestige") and listed in the pause menu
 destroyed, accuracy, lives lost) and a medal: bronze, silver or gold, on time,
 kills and craft lost.
 You have three craft per mission. Lose all three, or miss a time limit, and it
-is Game Over: the mission starts again. A completed mission leads to the next one.
+is Game Over: try again, or go back to the choice of missions. A completed mission leads to the next one.
 The best medal of each mission is kept in game\campaign.txt.
 
  1 First Strike     TIE Fighter, the city. Destroy the four sensor balloons
@@ -52,9 +52,22 @@ The best medal of each mission is kept in game\campaign.txt.
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
 
+New in trial 54
+- Game Over: a lost mission goes straight to it, without the MISSION FAILED text in
+  between, and it waits for your choice: "Retry mission" starts the mission again,
+  "Abort mission" goes back to the choice of missions. Up or down, then A (Cross, or
+  Enter on the keyboard).
+- Music: Game Over and MISSION COMPLETE now play the prototype's own music. Trials
+  51 and 53 announced it, but it was silent: the program asked for it and never
+  started what plays it. OPTIONS, "Game music" turns it off.
+- A sensor balloon that goes down blows up when it reaches the ground, and is gone.
+- First Strike: the X-wings of the escort stay with the corvettes once they have
+  broken formation, and come at you one at a time while you are near them. Their fire
+  hurts a little more than that of the X-wings over the city.
+
 New in trial 53
 - Victory screen: a completed mission now ends on the prototype's own MISSION
-  COMPLETE screen, with its music, then its page of figures: your time, kills,
+  COMPLETE screen, then its page of figures: your time, kills,
   accuracy, craft lost and medal, and what the next medal takes (green: good enough
   already, red: not yet). Like Game Over, it was still in the program with nothing
   leading to it. A (Cross, or Enter on the keyboard) starts the next mission. All
@@ -69,8 +82,8 @@ New in trial 51
   the other TIEs and fire at them, never at you.
 - First Strike: the corvettes climb a third faster. As soon as one of them is high
   enough in the sky, the mission is lost.
-- Game Over: a lost mission now ends on the prototype's own Game Over screen, with
-  its music. It was still in the program, but nothing led to it any more. The
+- Game Over: a lost mission now ends on the prototype's own Game Over screen.
+  It was still in the program, but nothing led to it any more. The
   mission starts again after it. All eight missions have it.
 - First Strike has a combat area, wide enough for the city, the start and the whole
   climb of the corvettes. Fly out of it and a cutscene shows your TIE turning back.
