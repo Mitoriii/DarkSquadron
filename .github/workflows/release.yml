@@ -1,0 +1,74 @@
+# A tag that starts with v (v0.54) publishes a release: the launcher, compiled here from the tagged
+# sources, in a zip with the installer. The game is not in it and is not compiled here: that takes
+# the prototype, which only the player has, so the launcher does it on the player's PC.
+# A tag with a dash (v0.55-beta1) makes a pre-release.
+# A change to the launcher or to this file on main is only built; so is a run started by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['launcher/gui/**', '.github/workflows/release.yml']   # not looked at for tags
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install MinGW-w64
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends g++-mingw-w64-x86-64 zip unzip
+      - name: Build the launcher
+        run: launcher/gui/build.sh
+      - name: Pack
+        run: |
+          name="${GITHUB_REF_NAME//\//-}"
+          [ "$GITHUB_REF_TYPE" = tag ] || name="test-${GITHUB_SHA::7}"
+          mkdir dist
+          launcher/gui/pack.sh "dist/DarkSquadron-$name-Windows-x64.zip"
+          sh .github/release-notes.sh > notes.md
+          cat notes.md
+      - name: Check that no game file is in it
+        run: |
+          unzip -Z1 dist/*.zip > list.txt
+          grep -qx DarkSquadron/DarkSquadronLauncher.exe list.txt
+          grep -qx DarkSquadron/install/install.py list.txt
+          ! grep -iE '\.(xbe|pak|dat|dir|pool|cdata|vid|vsmp|vdyn|7z)$|/DarkSquadron\.exe$' list.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.zip
+            notes.md
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then   # the job was run again
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Dark Squadron $GITHUB_REF_NAME" --notes-file notes.md $pre
+          fi

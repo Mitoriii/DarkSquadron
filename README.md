@@ -25,7 +25,8 @@ your machine, from your own copy of the prototype.
 
 ## Installing
 
-**Windows, with the launcher.** Unpack the archive that holds `DarkSquadronLauncher.exe`
+**Windows, with the launcher.** Unpack the archive of the latest
+[release](https://github.com/Mitoriii/DarkSquadron/releases), which holds `DarkSquadronLauncher.exe`,
 into a folder of its own and start that program. It asks for the prototype's folder, for the
 Trilogy build's if you have it, and for where to put the game; it checks them, installs, and
 has a PLAY button. A folder can also be dropped on its window. Windows may warn about an
@@ -33,6 +34,9 @@ unknown publisher, as the program is not signed: More info, then Run anyway.
 
 The launcher is built from `launcher/gui` (`launcher/gui/build.sh`, on Linux with MinGW-w64).
 It is not in the repository itself, like any executable.
+To publish a version, push a tag that starts with `v` (`git tag v0.54 && git push origin v0.54`):
+[a workflow](.github/workflows/release.yml) builds the launcher and puts the archive in the
+[releases](https://github.com/Mitoriii/DarkSquadron/releases).
 
 **Windows, without it.** Download this repository (Code > Download ZIP), unpack it, then
 double-click `Install.bat`, which asks for the folders, or drag the prototype's folder onto
