@@ -1,5 +1,5 @@
 """The radio lines of the missions, read from src/ds_campaign.c: every string of the ph_* tables but
-the objectives, with "%d to go" spelt out for each number the game can show. Each line has a file
+the objectives, the lists of lines for a kill, with "%d to go" spelt out for each number the game can show. Each line has a file
 name made from its words, the same as voice_name() in src/ds_voice.c."""
 import os, re
 
@@ -20,6 +20,9 @@ def lines(path=SRC):
                 for t in [s.replace('%d', str(n)) for n in range(most - 1, 0, -1)] if '%d' in s else [s]:
                     if t not in out:
                         out.append(t)
+    for s in re.findall(r'#define \w+_DOWN "([^"]*)"', open(path).read()):      # the lists of lines for a kill
+        out += [t for t in s.split('|') if t not in out]
+    out += [t for t in re.findall(r'\bradio\("([^"]+)"', open(path).read()) if t not in out]
     assert len({name(t) for t in out}) == len(out), 'two lines share a file name'
     return out
 

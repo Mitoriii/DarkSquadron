@@ -32,7 +32,10 @@ extern void sub_000B16C0(void);         /* WObject: add to a group (group number
 #define PROFILE 0x9EBB78u               /* playerProfile: +4 = prestige */
 #define STATS() MEM32(0x67FA68)         /* player 0's statistics (see ds_fixes.c) */
 #define LIVES() ((int)MEM32(0x9BCE00))
+#define HUD_OFF 0x9B494Fu               /* a byte: the game's own switch that hides the display */
 #define PAUSE_OPEN 0x9ED571u            /* uiGamePause.cpp: a byte, 1 while the pause menu is up */
+
+volatile int ds_cut_active;              /* a cutscene has the picture's camera */
 
 /* ---- live objects ----------------------------------------------------------
  * WObject.cpp: nodes at [0x9A92FC] (8 bytes each, +4 = object number or -1),
@@ -147,7 +150,7 @@ typedef struct {
 
 /* A change to the records of a level's objects, made as each object is set
  * up: every object of a type, or one serial number (-1 = all). */
-struct ds_edit { int type, serial; int team; int hp; int player_only; };     /* player_only: nothing but player 0's fire hurts it */
+struct ds_edit { int type, serial; int team; int hp; int player_only; };     /* player_only: 1 = nothing but player 0's fire hurts it; 2 = others can wear it down, not finish it */
 
 /* A value written into a level record before the level creates anything:
  * one serial number, or every record of a type (serial = -type). */
@@ -172,45 +175,68 @@ typedef struct {
     const struct ds_poke *pokes; int npokes;    /* values written into the level's records */
     const struct ds_stage *stage; int nstage;   /* when objects come on stage */
     int player_hp;              /* hit points of the player's craft, 0 = the craft's own */
+    int xwing_pct;              /* what the X-wings' fire does to the player, in percent, 0 = 100 */
 } ds_mission_t;
 
 static const unsigned short guns_city[] = { 479, 480, 481, 482, 483 };  /* TurboLaser001..005, on the ground */
 static const unsigned short balloons_lz[] = { 474, 475 };               /* the two balloons nearest those guns */
 
+/* What is said when a fighter goes down, in turn, without the count: a list
+ * separated by bars; the last one is kept for when a single one is left. */
+#define XWING_DOWN "X-wing destroyed.|Good kill.|That one is finished.|Clean shot. Find the next one.|Another Rebel down.|Target destroyed. Stay on them.|One left. Finish it."
+#define FIGHTER_DOWN "Fighter destroyed.|Good kill.|That one is finished.|Clean shot. Find the next one.|Another Rebel down.|Target destroyed. Stay on them.|One left. Finish it."
+
 static const ds_phase_t ph_night_hunt[] = {
     { K_TYPE_PLAYER, 124, 5, 0, 0, 300, "A Rebel supply flight is holding over the dunes, waiting for its escort. Shoot down five X-wings before it arrives.",
-      "X-wing destroyed. %d left in this flight.", "First flight destroyed. The rest are scattering.",
+      XWING_DOWN, "First flight destroyed. The rest are scattering.",
       "The escort has arrived. Mission failed.", .goal = "Shoot down five X-wings." },
     { K_TYPE_PLAYER, 124, 5, 0, 0, 300, "Run five more down before they leave the sector.",
-      "X-wing destroyed. %d to go.", "Supply line cut. Return to base, Dark Squadron.",
+      XWING_DOWN, "Supply line cut. Return to base, Dark Squadron.",
       "The supply flight has left the sector.", .goal = "Shoot down five more X-wings." },
 };
 static const ds_phase_t ph_hammer_fall[] = {
     { K_SERIALS, 0, 0, guns_city, 5, 0, "Bomber group, silence the five turbolasers east of the city before the landing.",
       "Battery destroyed. %d to go.", "All batteries are silent. Landing craft inbound.", .goal = "Destroy the five turbolasers." },
     { K_TYPE_PLAYER, 124, 3, 0, 0, 0, "X-wings are scrambling from the city. Shoot down three of them.",
-      "X-wing destroyed. %d to go.", "Their fighter cover is broken. Two armed balloons still cover the landing zone.", .goal = "Shoot down three X-wings." },
+      XWING_DOWN, "Their fighter cover is broken. Two armed balloons still cover the landing zone.", .goal = "Shoot down three X-wings." },
     { K_SERIALS, 0, 0, balloons_lz, 2, 180, "Bring down both balloons before the landing craft comes into their range.",
       "Balloon destroyed. %d to go.", "The landing zone is clear. Walkers are on the ground. Well done.", "The landing craft flew into their guns.", .goal = "Destroy both armed balloons." },
 };
 static const ds_phase_t ph_first_strike[] = {
     { K_TYPE_PLAYER, 70, 4, 0, 0, 0, "Dark Squadron, destroy the four sensor balloons over the city. Watch their guns.",
       "Sensor balloon destroyed. %d to go.", "All sensor balloons are down. The city is blind.", .goal = "Destroy the sensor balloons." },
-    { K_TYPE_PLAYER, 124, 3, 0, 0, 0, "The Star Destroyer is moving in. Shoot down three of the X-wings going after it.",
-      "X-wing destroyed. %d to go.", "The Star Destroyer is clear.", .goal = "Shoot down three X-wings." },
-    { K_TYPE_PLAYER, 127, 3, 0, 0, 240, "Three Rebel corvettes are leaving the city. Stop the convoy.",
+    { K_TYPE_PLAYER, 124, 4, 0, 0, 0, "The Star Destroyer is moving in, and X-wings are rising to meet it. Shoot down four of them.",
+      XWING_DOWN, "The Star Destroyer is clear.", .goal = "Shoot down four X-wings." },
+    { K_TYPE_PLAYER, 127, 3, 0, 0, 240, "Three Rebel corvettes are lifting off from the city, under X-wing escort. Stop them before they reach orbit.",
       "Corvette destroyed. %d to go.", "No one leaves this city. Well done, Dark Squadron.",
-      "The corvettes have escaped.", .goal = "Stop the three corvettes." },
+      "The corvettes have reached orbit.", .goal = "Stop the three corvettes." },
 };
 /* The convoy: three of the level's five freighters (tools/build_levels.py gives
  * them the Blockade Runner's model), kept off the stage until their objective.
- * They follow the level's own path round the city, a loop 4,314 units long:
- * +0xA8 = where on it they start (0 to 1), +0xC0 = speed. The prototype
- * spreads them all round it, at 50 units a second. */
-static const struct ds_stage st_first_strike[] = { { 715, 2, 0 }, { 716, 2, 0 }, { 717, 2, 0 }, { 718, -1, 0 }, { 719, -1, 0 } };
+ * They follow the level's path 727, which convoy_path() replaces by a climb out
+ * of the city: +0xA8 = where on it they start (0 to 1), +0xC0 = speed.
+ *
+ * The X-wings: the city's own six (709 to 714) and the convoy's escort (736 to
+ * 741, added by tools/build_levels.py). In the prototype the six go round and
+ * round a path at 50 units a second and never fire. HUNTER gives them the
+ * settings of the four that hunt the player in the sunset level (its records
+ * 54, 55, 56 and 92), at speeds a TIE Fighter (79, 118, 158) can fight. */
+#define HUNTER(n) PU(n, 0x90, 0), PU(n, 0x94, 0), PF(n, 0xB4, 50.0f), PF(n, 0xB8, 65.0f), \
+    PF(n, 0xC0, 180.0f), PF(n, 0xC4, 80.0f), PF(n, 0xC8, 220.0f), PF(n, 0xCC, 50.0f), PF(n, 0xD4, 180.0f), \
+    PU(n, 0xE8, 4), PF(n, 0xEC, 0.1f), PF(n, 0xF0, 0.5f), PF(n, 0xF4, 7.0f), PF(n, 0xFC, 35.0f), PF(n, 0x100, 35.0f), PU(n, 0x144, 0x75), PU(n, 0x198, 1)
+#define CONVOY_LENGTH 4800.0f
+#define ESCORT_FIRST 736
+#define ESCORTS 6
+static const struct ds_stage st_first_strike[] = {
+    { 715, 2, 0 }, { 716, 2, 0 }, { 717, 2, 0 }, { 718, -1, 0 }, { 719, -1, 0 },
+    { 709, 0, 25 }, { 710, 0, 25 }, { 711, 1, 0 }, { 712, 1, 0 }, { 713, 1, 0 }, { 714, 1, 0 },
+    { 736, 2, 0 }, { 737, 2, 0 }, { 738, 2, 0 }, { 739, 2, 0 }, { 740, 2, 0 }, { 741, 2, 0 },
+};
 static const struct ds_poke pk_first_strike[] = {
-    PF(715, 0xA8, 0.42f), PF(716, 0xA8, 0.355f), PF(717, 0xA8, 0.29f),
+    PF(715, 0xA8, 470.0f / CONVOY_LENGTH), PF(716, 0xA8, 240.0f / CONVOY_LENGTH), PF(717, 0xA8, 10.0f / CONVOY_LENGTH),
     PF(715, 0xC0, 18.0f), PF(716, 0xC0, 18.0f), PF(717, 0xC0, 18.0f),
+    HUNTER(709), HUNTER(710), HUNTER(711), HUNTER(712), HUNTER(713), HUNTER(714),
+    HUNTER(736), HUNTER(737), HUNTER(738), HUNTER(739), HUNTER(740), HUNTER(741),
 };
 static const ds_phase_t ph_iron_patrol[] = {
     { K_REACH, 0, 0, 0, 0, 0, "Walker one, move up into the city. Watch the rooftops.", 0, 0, 0, 11510.0f, 5870.0f, 40.0f, .goal = "Reach the plaza." },
@@ -222,9 +248,9 @@ static const ds_phase_t ph_iron_patrol[] = {
 };
 static const ds_phase_t ph_furball[] = {
     { K_TYPE_PLAYER, 124, 6, 0, 0, 0, "Rebel fighters have the squadron pinned over the desert. Shoot down six X-wings, and keep moving: they shoot back.",
-      "X-wing destroyed. %d to go.", "They are breaking. Now their aces are coming for you.", .goal = "Shoot down six X-wings." },
+      XWING_DOWN, "They are breaking. Now their aces are coming for you.", .goal = "Shoot down six X-wings." },
     { K_TYPE_PLAYER, 124, 6, 0, 0, 300, "Four Rebel aces are hunting you. Shake them off your tail and shoot down six more X-wings before the squadron breaks.",
-      "X-wing destroyed. %d to go.", "The sky is ours. Outstanding, Dark Squadron.", "The squadron has broken off. Mission failed.", .goal = "Shoot down six more X-wings." },
+      XWING_DOWN, "The sky is ours. Outstanding, Dark Squadron.", "The squadron has broken off. Mission failed.", .goal = "Shoot down six more X-wings." },
 };
 
 /* Act II plays on the space battle (prototype01:8, which tools/build_levels.py
@@ -240,7 +266,7 @@ static const unsigned short sp_cruiser[] = { 52 };
 
 static const ds_phase_t ph_gunner[] = {
     { K_GROUP, 0, 4, rebel_fighters, 4, 0, "Engines are dead and Rebel fighters are coming down the lane. Man the gun port and shoot down four of them.",
-      "Fighter destroyed. %d to go.", "Good shooting. Bombers are forming up behind them.", .goal = "Shoot down four Rebel fighters." },
+      FIGHTER_DOWN, "Good shooting. Bombers are forming up behind them.", .goal = "Shoot down four Rebel fighters." },
     { K_TYPE_PLAYER, 125, 3, 0, 0, 150, "Y-wings are lining up on us. Stop three of them before they release.",
       "Bomber destroyed. %d to go.", "The bombers are finished. The Star Destroyer is one minute out.", "The bombers got through to us.", .goal = "Stop three Y-wings." },
     { K_WAIT, 0, 75, 0, 0, 0, "Hold them off until the tractor beam has us.", 0, "Tractor beam locked on. Welcome aboard, gunner.", .goal = "Hold out until help arrives." },
@@ -288,7 +314,7 @@ static const struct ds_poke pk_passage[] = {
 
 static const ds_phase_t ph_fleet[] = {
     { K_GROUP, 0, 6, rebel_fighters, 4, 0, "The Rebel fleet is committed. Dark Squadron, break their fighter screen: six kills.",
-      "Fighter destroyed. %d to go.", "Their screen is thinning. Two corvettes are making a run at the Star Destroyers.", .goal = "Destroy six Rebel fighters." },
+      FIGHTER_DOWN, "Their screen is thinning. Two corvettes are making a run at the Star Destroyers.", .goal = "Destroy six Rebel fighters." },
     { K_SERIALS, 0, 0, sp_corvettes, 2, 210, "Stop both corvettes before they reach the line.",
       "Corvette destroyed. %d to go.", "Both corvettes are gone. Their cruiser is alone.", "The corvettes broke through the line.", .goal = "Stop both corvettes." },
     { K_SERIALS, 0, 0, sp_cruiser, 1, 240, "All fighters, attack the Rebel cruiser before it brings its guns to bear. Break off before you hit the hull.", 0,
@@ -334,13 +360,13 @@ static const struct ds_edit ed_hammer_fall[] = {
 };
 static const struct ds_edit ed_first_strike[] = {
     { 70, -1, 1, 60, 1 },       /* Rebel, not neutral: the game only credits the player with enemies */
-    { 124, -1, 0, 30, 1 }, { 127, -1, 0, 400, 1 },
+    { 124, -1, 0, 30, 2 }, { 127, -1, 0, 400, 1 },
     { 68, 478, 1, 0 },          /* the guns on the balloons are Rebel */
 };
 
 static const ds_mission_t missions[] = {
     { "FIRST STRIKE",    "Blind the city and close the sky above it",       0, -1, "",              "First Strike",
-      ph_first_strike, 3, 260, 360, 500,  12, 11, 10,  2, ed_first_strike, 4, pk_first_strike, 6, st_first_strike, 5 },
+      ph_first_strike, 3, 300, 400, 540,  15, 13, 11,  2, ed_first_strike, 4, pk_first_strike, sizeof pk_first_strike / sizeof pk_first_strike[0], st_first_strike, sizeof st_first_strike / sizeof st_first_strike[0], 0, 30 },
     { "HAMMER FALL",     "Silence the city's guns before the landing",      0, 12, "",              "Hammer Fall",
       ph_hammer_fall, 3,  270, 360, 540,  12, 11, 10,  2, ed_hammer_fall, 8 },
     { "IRON PATROL",     "Take the plaza and hold it",                      1, -1, "prototype01:2", "Iron Patrol",
@@ -399,6 +425,8 @@ static void line(int i, const char *s) { strncpy(ds_line_text[i], s ? s : "", si
  * its turn; a count of what is left only waits until a newer message comes. */
 extern float ds_voice_say(const char *s);
 extern void ds_voice_beat(void);
+extern void ds_game_music(int mission);
+extern void ds_game_music_end(void);
 extern void ds_sound_clock(void);
 static struct { char s[160]; int count; } said_next[6]; static int said_n; static float said_until;
 #define RADIO_WIDTH 46
@@ -546,6 +574,7 @@ static void ds_goto_mission(int id, const char *why)
     xbox_FramebufferWindowRestart(m->level, m->label);
 }
 
+int ds_pause_open(void) { return MEM8(PAUSE_OPEN) != 0; }
 static void frame(void);
 static void on_kill(uint32_t obj, uint32_t type, uint32_t serial, uint32_t team, int by_player);
 
@@ -556,7 +585,7 @@ void ds_campaign_level(int sublevel, int load_number)
     const char *e; int i, id = -1;
     static const int by_sub[8] = { 0, 2, -1, 3, 4, -1, -1, 5 };    /* the mission a level starts when none is asked for */
     if (ds_campaign_on() || getenv("DS_TEST_KILL") || getenv("DS_TEST_SERIAL") || getenv("DS_TEST_DIE") || getenv("DS_TEST_OBJECTS") || getenv("DS_TEST_PROBE") || getenv("DS_TEST_SCAN") || getenv("DS_TEST_BOT") || getenv("DS_TEST_PRESS")) ds_frame_hook = frame;
-    if (!ds_campaign_on()) return;
+    if (!ds_campaign_on()) { ds_game_music(0); return; }
     ds_kill_hook = on_kill;
     if (load_number > 1) {
         if (M.id >= 0) ds_goto_mission(M.state == S_WON || (M.state == S_RUN && !M.out_of_lives) ? (M.id + 1) % N_MISSIONS : M.id, "the game loads another level");
@@ -567,6 +596,8 @@ void ds_campaign_level(int sublevel, int load_number)
     if (id < 0 && sublevel >= 0 && sublevel < 8) id = by_sub[sublevel];
     M.id = id;
     M.state = id >= 0 ? S_WAIT : S_OFF;
+    ds_game_music(id + 1);
+    if (id >= 0 && !(getenv("DS_CUT") && atoi(getenv("DS_CUT")) != 1)) { ds_cut_active = 1; MEM8(HUD_OFF) = 1; }     /* it opens on a cutscene */
     said_n = 0; said_until = 0;
     if (id >= 0) {
         fprintf(stderr, "[CAMPAIGN] mission %d, %s, on sub-level %d\n", id + 1, missions[id].title, sublevel); fflush(stderr);
@@ -628,6 +659,8 @@ static void rec_set_wait(uint32_t rec, const void *arg)
     if (w) MEM32(w) = *(const uint32_t *)arg;
 }
 
+static void convoy_path(void);
+float ds_ground_under(float x, float z);
 /* From the wrapper of sub_000F2850, which has just listed the level's records
  * and created nothing yet. */
 void ds_campaign_world(void)
@@ -653,6 +686,7 @@ void ds_campaign_world(void)
             M.staged[i] = (unsigned char)now_;
         }
         CLOG("level records: %d changed, %d staged", m->npokes, m->nstage);
+        if (M.id == 0) convoy_path();
     }
     {   /* DS_POKE="serial:hexoffset:f|u:value;..." : more changes, for experiments */
         const char *e = getenv("DS_POKE"); char buf[512], *t;
@@ -717,9 +751,9 @@ int ds_campaign_hit(uint32_t obj, uint32_t dat, uint32_t hit)
         if (!e->player_only || (uint32_t)e->type != type || (e->serial >= 0 && (uint32_t)e->serial != serial)) continue;
         if (MEM32(hit + 4) == 0xFFFFFFFFu) return 0;
         at = ds_call(sub_000C5EB0, MEM32(hit + 4), 0, 0, 0);
-        return at > 0x10000 && (MEM32(at + 0x13C) & 0x4000u) ? 1 : 0;
+        if (at > 0x10000 && (MEM32(at + 0x13C) & 0x4000u)) return 1;
+        return e->player_only == 2 && obj > 0x10000 && (int)MEM32(obj + 0xD4) > 2 * (int)MEM32(hit + 0x14);
     }
-    (void)obj;
     return 1;
 }
 
@@ -835,6 +869,24 @@ static void test_tick(float now)
     if (M.cut && getenv("DS_TEST_BOT")) { static const unsigned char none[8]; xbox_PadOverride(1, 0, none, 0, 0, 0, 0); }
     if (getenv("DS_TEST_PRESS")) { if (n < 0) n = ds_objects(e, 3000, &player); press_tick(now, player); }
     if (getenv("DS_TEST_BOT") && !M.cut) { if (n < 0) n = ds_objects(e, 3000, &player); bot_tick(now, e, n, player); }
+    if (getenv("DS_AILOG")) {
+        static float nxt; int j; uint32_t pid;
+        if (now >= nxt) {
+            nxt = now + 3; if (n < 0) n = ds_objects(e, 3000, &player);
+            pid = player ? MEM32(player + 4) : 0;
+            for (i = 0; i < n; i++) if (e[i].type == 124 || e[i].type == 138) {
+                uint32_t o = e[i].obj, q; if (e[i].type == 138 && e[i].serial != 72) continue;
+                fprintf(stderr, "[AI] t %.1f type %u serial %u y %.0f:", now, e[i].type, e[i].serial, MEMF(o + 0x8C));
+                for (q = 0x90; q < 0x700; q += 4) {
+                    uint32_t v = MEM32(o + q);
+                    if (MEMF(o + q) == MEMF(e[i].dat + 0xC0) && MEMF(o + q + 4) == MEMF(e[i].dat + 0xC4)) fprintf(stderr, " speeds +%X state %d flags %X;", q, MEM8(o + q - 0x14 + 0xB4), MEM32(o + q - 0x14 + 4));
+                    if (v == pid) fprintf(stderr, " PLAYER +%X;", q);
+                    else for (j = 0; j < n; j++) if (j != i && MEM32(e[j].obj + 4) == v) { fprintf(stderr, " %u/%u +%X;", e[j].type, e[j].serial, q); break; }
+                }
+                fprintf(stderr, "\n");
+            }
+        }
+    }
     if (tobj > 0 && now >= next_list) {
         unsigned cnt[512] = {0}, inv[512] = {0}, nh = 0;
         next_list = now + tobj;
@@ -1319,6 +1371,7 @@ int ds_campaign_player_dmg(uint32_t attacker, int kind, int dmg)
     if (m && (M.cut || M.t_next > 0)) return 0;                 /* a cutscene, or the moment before it */
     if (!m || attacker < 0x10000) return dmg;
     if (m->team && (int)MEM32(attacker + 0xD0) == m->team && (kind == 1 || kind == 2 || kind == 3)) return 0;
+    if (m->xwing_pct && kind == 1 && ds_object_type(attacker, 0) == 124) { dmg = dmg * m->xwing_pct / 100; if (dmg < 1) dmg = 1; }
     return dmg;
 }
 
@@ -1528,11 +1581,9 @@ static void phase_begin(int k, float now)
  * is dead, the player's craft waits where it was and cannot be hurt, and the
  * mission's clocks stand still. START skips it. DS_CUT=0: none; DS_CUT=<n>: from phase n on. */
 extern volatile int ds_cut_skip;                /* ds_fixes.c: START was pressed */
-#define HUD_OFF 0x9B494Fu                       /* the game's own switch */
 static struct { uint32_t obj, serial; int type, fixed; float at[3], f[3], r, base, side, eye[3]; } C;
 static uint32_t cut_used[8]; static int cut_nused;
 static float hold_pos[3]; static int held_on;
-volatile int ds_cut_active;
 
 static float cut_size(int type)                 /* about half as long as the thing is */
 {
@@ -1548,6 +1599,8 @@ static void cut_aim(uint32_t obj, int type, uint32_t pl)
     if (type == 70 || type == 68 || type == 114) {             /* it does not move: seen from the player's side */
         dx = MEMF(pl + 0x88) - C.at[0]; dz = MEMF(pl + 0x90) - C.at[2];
         C.base = atan2f(dx, dz) + 0.35f * C.side;
+    } else if (type == 127) {                                   /* the convoy, leaving: from behind, on the sun's side */
+        C.base = atan2f(C.f[0], C.f[2]) + 3.14159f + (C.side > 0 ? -0.55f : 1.05f); C.r = 120;
     } else C.base = atan2f(C.f[0], C.f[2]) + 0.6f * C.side;     /* from ahead, to one side */
 }
 /* In the cockpit view, and always in the gun port, the walls would go where the
@@ -1605,6 +1658,7 @@ static int cut_pick(void)
         if (!hit) continue;
         dx = MEMF(o + 0x88) - MEMF(pl + 0x88); dy = MEMF(o + 0x8C) - MEMF(pl + 0x8C); dz = MEMF(o + 0x90) - MEMF(pl + 0x90);
         d = dx * dx + dy * dy + dz * dz;
+        if (e[i].type == 127) d = -(float)(e[i].serial);         /* the convoy: its last ship first, still among the roofs */
         if (best < 0 || d < bd) { best = i; bd = d; }
     }
     if (best < 0) return 0;
@@ -1627,6 +1681,7 @@ static void cut_begin(int kind, float now)
     M.cut_old_hud = MEM8(HUD_OFF); MEM8(HUD_OFF) = 1;
     ds_cut_active = 1;
     cut_cockpit(1);
+    if (cut_pick()) { cut_ready = 1; CLOG("shot 1: type %d at %.0f %.0f %.0f", C.type, C.at[0], C.at[1], C.at[2]); }     /* from this very frame on */
     line(DS_LINE_CLOCK, "");
     CLOG("cutscene %d begins at %.1f s, %d shot(s)", kind, now, M.cut_shots);
 }
@@ -1665,6 +1720,12 @@ static int cut_tick(float now)
 int ds_cut_camera(float *eye, float *at)
 {
     float a, d, h, u, g; int k;
+    if (M.state == S_WAIT) {                    /* the mission has not begun: the sky, not the player's craft */
+        uint32_t pl = ds_player_craft();
+        for (k = 0; k < 3; k++) eye[k] = at[k] = pl ? MEMF(pl + 0x88 + 4 * k) : 0;
+        eye[1] += 3000; at[1] += 3400; at[2] += 1000;
+        return 1;
+    }
     if (!M.cut || !cut_ready) return 0;
     if (C.obj && MEM32(C.obj) >= 0x500000u && MEM32(C.obj) < 0x6C0000u) {      /* still there: follow it */
         float q[3], j = 0;
@@ -1676,13 +1737,178 @@ int ds_cut_camera(float *eye, float *at)
     if (C.fixed) memcpy(eye, C.eye, sizeof C.eye);
     else {
         d = C.r * (C.type == 114 ? 1.9f : C.r > 60 ? 2.6f : 2.7f) * (1.15f - 0.25f * u);
-        h = d * (C.obj == 0 && C.type == 0 ? 0.16f : C.side > 0 ? 0.28f : 0.10f);
+        h = d * (C.obj == 0 && C.type == 0 ? 0.16f : C.type == 127 ? (C.side > 0 ? 0.20f : -0.05f) : C.side > 0 ? 0.28f : 0.10f);
         a = C.base + C.side * (0.45f * u - 0.1f);
         eye[0] = at[0] + sinf(a) * d; eye[1] = at[1] + h; eye[2] = at[2] + cosf(a) * d;
     }
     g = ds_ground_under(eye[0], eye[2]) + (C.r > 60 ? 30 : 10);
     if (eye[1] < g) eye[1] = g;
     return 1;
+}
+
+/* One of a list of lines (see XWING_DOWN): the last for the last target, the
+ * others in turn; every third kill or so goes without a word. */
+static void progress_pick(const char *list, int left, char *b, size_t size)
+{
+    static int turn; const char *q = list, *e; int n = 1, i, want;
+    for (e = list; *e; e++) n += *e == '|';
+    b[0] = 0;
+    if (left == 1) want = n - 1;
+    else { if (++turn % 3 == 0) return; want = (turn - turn / 3 - 1) % (n - 1); }
+    for (i = 0; i < want; i++) q = strchr(q, '|') + 1;
+    e = strchr(q, '|');
+    snprintf(b, size, "%.*s", e ? (int)(e - q) : (int)strlen(q), q);
+}
+
+/* ---- First Strike's convoy ---------------------------------------------------
+ * Path 727 of the city: a record listed at [level + 0x20] (count at +0x1C).
+ * +0x2C = 1 closed; +0xB4 = control points shared by the closed loop (unused
+ * here); +0xB8 = length up to each of its 7 knots; +0xD4 = where its numbers are in
+ * the `spl` section (loaded at [0x6C9A20]): 9 control points of a uniform cubic B-spline (x, y, z, from the
+ * record's own position at +0x10), then
+ * for each of the 6 segments 15 Chebyshev coefficients that turn the length
+ * along the segment (-1 to 1) into its parameter (0 to 1). */
+static void convoy_path(void)
+{
+    uint32_t D = MEM32(0x9BF420), list, n, i, rec = 0, num; double P[9][3], S[7], T[257]; int k, j, seg;
+    const double x0 = 11560, z0 = 6500, dx = -0.50, dz = 0.866, climb = 0.27, h = CONVOY_LENGTH / 6 / sqrt(1 + climb * climb);
+    if (D < 0x10000) return;
+    list = MEM32(D + 0x20); n = MEM32(D + 0x1C);
+    for (i = 0; i < n && n < 64 && list > 0x10000; i++) if (MEM32(list + 4 * i) > 0x10000 && MEM32(MEM32(list + 4 * i) + 4) == 727) rec = MEM32(list + 4 * i);
+    if (!rec) {
+        fprintf(stderr, "[CAMPAIGN] no path 727: level %08X list %08X count %u |", D, list, n);
+        for (i = 0; i < 12; i++) fprintf(stderr, " %08X", MEM32(D + 4 * i));
+        if (list > 0x10000) { fprintf(stderr, " |"); for (i = 0; i < 24; i++) fprintf(stderr, " %08X", MEM32(list + 4 * i)); }
+        fprintf(stderr, "\n"); return;
+    }
+    num = MEM32(0x6C9A20) + MEM32(rec + 0xD4);
+    CLOG("path 727 at %08X: closed %u, first number %.1f, numbers at %08X", rec, MEM32(rec + 0x2C), MEMF(rec + 0xB8), num);
+    if (MEM32(0x6C9A20) < 0x10000 || MEM32(rec + 0xD4) > 0x100000) return;
+    CLOG("its first control points: %.0f %.0f %.0f, %.0f %.0f %.0f", MEMF(num), MEMF(num + 4), MEMF(num + 8), MEMF(num + 12), MEMF(num + 16), MEMF(num + 20));
+    if (getenv("DS_NO_CONVOY_PATH")) return;
+    for (k = 0; k < 9; k++) {
+        double d = h * (k - 1), bend = 260 * sin(d / (6 * h) * 3.14159);        /* a wide curve to one side */
+        P[k][0] = x0 + dx * d + dz * bend; P[k][2] = z0 + dz * d - dx * bend;
+        P[k][1] = 0;
+    }
+    {   /* from just above the roofs */
+        double g = ds_ground_under((float)x0, (float)z0);
+        if (g < -1000) g = 0;
+        for (k = 0; k < 9; k++) P[k][1] = g + 95 + climb * h * (k - 1);
+    }
+    S[0] = 0;
+    for (k = 0; k < 9; k++) for (j = 0; j < 3; j++) MEMF(num + 4 * (3 * k + j)) = (float)(P[k][j] - MEMF(rec + 0x10 + 4 * j));
+    for (seg = 0; seg < 6; seg++) {
+        double q[3] = {0}, c;
+        for (i = 0; i <= 256; i++) {
+            double u = i / 256.0, b0 = (1 - u) * (1 - u) * (1 - u) / 6, b1 = (3 * u * u * u - 6 * u * u + 4) / 6, b2 = (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, b3 = u * u * u / 6, w[3];
+            for (j = 0; j < 3; j++) w[j] = b0 * P[seg][j] + b1 * P[seg + 1][j] + b2 * P[seg + 2][j] + b3 * P[seg + 3][j];
+            T[i] = i ? T[i - 1] + sqrt((w[0] - q[0]) * (w[0] - q[0]) + (w[1] - q[1]) * (w[1] - q[1]) + (w[2] - q[2]) * (w[2] - q[2])) : 0;
+            memcpy(q, w, sizeof q);
+        }
+        S[seg + 1] = S[seg] + T[256];
+        for (j = 0; j < 15; j++) {
+            for (c = 0, k = 0; k < 15; k++) {
+                double a = 3.14159265358979 * (k + 0.5) / 15, len = (cos(a) + 1) / 2 * T[256]; int m = 0;
+                while (m < 255 && T[m + 1] < len) m++;
+                c += (m + (len - T[m]) / (T[m + 1] - T[m])) / 256 * cos(j * a);
+            }
+            MEMF(num + 4 * (27 + 15 * seg + j)) = (float)(c * 2 / 15);
+        }
+    }
+    for (k = 0; k < 7; k++) MEMF(rec + 0xB8 + 4 * k) = (float)S[k];
+    MEM32(rec + 0x2C) = 0;
+    CLOG("the convoy's path: %.0f units, from %.0f %.0f %.0f", S[6], P[1][0], P[1][1], P[1][2]);
+}
+
+/* The escort flies beside the corvettes, two X-wings to each, until the
+ * player comes near or shoots at them, or their corvette is gone; the first
+ * pair goes to meet the player soon after the start. Until then their place is
+ * written over whatever the game's pilot wants (it is told to hunt). */
+static struct { int freed[ESCORTS], hp[ESCORTS], told; float since; } W;
+static void escort_tick(float now)
+{
+    static ds_ent_t e[3000]; uint32_t pl = 0, ship[3] = {0}; int i, n, k, j, any = 0;
+    if (M.id != 0 || M.phase != 2) { memset(&W, 0, sizeof W); return; }
+    for (i = 0; i < ESCORTS; i++) any |= !W.freed[i];
+    if (!any) return;
+    if (!W.since) W.since = now;
+    if (M.cut) W.since += now > M.t_prev && now - M.t_prev < 0.5f ? now - M.t_prev : 0;
+    n = ds_objects(e, 3000, &pl);
+    for (i = 0; i < n; i++) if (e[i].serial >= 715 && e[i].serial <= 717 && (int)MEM32(e[i].obj + 0xD4) > 0) ship[e[i].serial - 715] = e[i].obj;
+    for (i = 0; i < n; i++) {
+        uint32_t o = e[i].obj, c; float d = 0, side, back, up;
+        k = (int)e[i].serial - ESCORT_FIRST;
+        if (k < 0 || k >= ESCORTS || W.freed[k] || e[i].type != 124) continue;
+        c = ship[k / 2];
+        if (!W.hp[k]) W.hp[k] = (int)MEM32(o + 0xD4);
+        if (pl && c) for (j = 0; j < 3; j++) d += (MEMF(pl + 0x88 + 4 * j) - MEMF(c + 0x88 + 4 * j)) * (MEMF(pl + 0x88 + 4 * j) - MEMF(c + 0x88 + 4 * j));
+        if (!M.cut && (!c || (int)MEM32(o + 0xD4) < W.hp[k] || (int)MEM32(c + 0xD4) < (int)MEM32(c + 0xD8) || (pl && d < 520.0f * 520.0f) || (k < 2 && now - W.since > 7))) {
+            W.freed[k] = W.freed[k ^ 1] = 1;
+            CLOG("escort %d and its wingman break off at %.1f s, %.0f from the player", k, now, sqrtf(d));
+            if (!W.told) { W.told = 1; radio("The escort is breaking formation. They are coming for you.", now); }
+            continue;
+        }
+        if (!c) continue;
+        side = k & 1 ? -62.0f : 62.0f; back = k & 1 ? -18.0f : 12.0f; up = 16.0f + 3 * sinf(now * 0.9f + k);
+        for (j = 0; j < 3; j++) {
+            MEMF(o + 0x88 + 4 * j) = MEMF(c + 0x88 + 4 * j) + side * MEMF(c + 0x64 + 4 * j) + up * MEMF(c + 0x70 + 4 * j) + back * MEMF(c + 0x7C + 4 * j);
+            MEMF(o + 0x64 + 4 * j) = MEMF(c + 0x64 + 4 * j); MEMF(o + 0x70 + 4 * j) = MEMF(c + 0x70 + 4 * j); MEMF(o + 0x7C + 4 * j) = MEMF(c + 0x7C + 4 * j);
+        }
+    }
+}
+
+/* Left to themselves the X-wings go for whatever Imperial thing is nearest:
+ * the wingmen's reference point, the turbolasers on the ground, seldom the
+ * player. The object holds the id of what it flies at (+0x1CC) and of what it
+ * fires at (+0x3A0). In First Strike they go for the player, but no more than
+ * two at a time, three when the convoy leaves: the nearest ones. The others
+ * are sent after the wingmen, up in the air where the fight is. */
+static void hunters_tick(float now)
+{
+    static ds_ent_t e[3000]; static uint32_t on[3]; static float next; uint32_t pl = 0; int i, j, k, n, w, most = M.phase == 2 ? 3 : 2; float d, bd[3] = {1e30f, 1e30f, 1e30f};
+    if (M.id != 0 || M.cut || getenv("DS_NO_HUNT")) return;
+    if (now >= next || next - now > 1) {
+        next = now + 0.5f; on[0] = on[1] = on[2] = 0;
+        n = ds_objects(e, 3000, &pl);
+        if (!pl) return;
+        for (i = 0; i < n; i++) {
+            uint32_t o = e[i].obj; k = (int)e[i].serial - ESCORT_FIRST;
+            if (e[i].type != 124 || (int)MEM32(o + 0xD4) <= 0 || (k >= 0 && k < ESCORTS && !W.freed[k])) continue;
+            for (d = 0, j = 0; j < 3; j++) d += (MEMF(o + 0x88 + 4 * j) - MEMF(pl + 0x88 + 4 * j)) * (MEMF(o + 0x88 + 4 * j) - MEMF(pl + 0x88 + 4 * j));
+            for (j = 0; j < 3; j++) if (d < bd[j]) {
+                for (k = 2; k > j; k--) { bd[k] = bd[k - 1]; on[k] = on[k - 1]; }
+                bd[j] = d; on[j] = o; break;
+            }
+        }
+        for (i = w = 0; i < n; i++) {
+            uint32_t o = e[i].obj; k = (int)e[i].serial - ESCORT_FIRST;
+            if (e[i].type != 124 || (int)MEM32(o + 0xD4) <= 0 || (k >= 0 && k < ESCORTS && !W.freed[k])) continue;
+            for (j = 0; j < most && on[j] != o; j++) ;
+            if (j < most) continue;
+            for (j = 0; j < n && (w >= n || e[w].type != 138 || (int)MEM32(e[w].obj + 0xD4) <= 0); j++) w = (w + 1) % n;
+            if (j == n) break;
+            MEM32(o + 0x1CC) = MEM32(o + 0x3A0) = MEM32(e[w].obj + 4);
+            w = (w + 1) % n;
+        }
+    }
+    pl = ds_player_craft();
+    for (j = 0; j < most && pl; j++) if (on[j] && MEM32(on[j]) >= 0x500000u && MEM32(on[j]) < 0x6C0000u) { MEM32(on[j] + 0x1CC) = MEM32(pl + 4); MEM32(on[j] + 0x3A0) = MEM32(pl + 4); }
+}
+
+/* X-wings can fly into the ground: a phase that asks for more of them than
+ * are left, with none still to come, would never end. */
+static int none_left(const ds_mission_t *m, const ds_phase_t *p, float now)
+{
+    static ds_ent_t e[3000]; static float next, since; int i, n;
+    if (M.id != 0 || p->kind != K_TYPE_PLAYER || p->type != 124) return 0;
+    if (now < next && next - now < 2) return 0;
+    next = now + 1;
+    n = ds_objects(e, 3000, 0);
+    for (i = 0; i < n; i++) if ((int)e[i].type == p->type && (int)MEM32(e[i].obj + 0xD4) > 0 && !(MEM32(e[i].obj + 0x13C) & 0x400000u)) { since = now; return 0; }
+    if (since > now || since < M.t_phase) since = M.t_phase > now ? now : M.t_phase;
+    (void)m;
+    return now - since > 4;
 }
 
 static void clear_card(void) { int i; for (i = DS_LINE_TITLE; i <= DS_LINE_MEDAL; i++) line(i, ""); }
@@ -1737,11 +1963,12 @@ static void frame(void)
     if (M.t_card > 0 && now >= M.t_card) { clear_card(); M.t_card = 0; }
     switch (M.state) {
     case S_WAIT:
-        if (now < 1.0f) return;
+        if (!ds_player_craft() && now < 1.0f) return;
         line(DS_LINE_TITLE, m->title); line(DS_LINE_SUB, m->brief);
         M.t_card = now + 7.0f;
         M.state = S_RUN; M.t_next = 0; M.cut = 0; M.cut_total = 0;
         phase_begin(0, now);
+        if (ds_cut_active) { ds_cut_active = 0; MEM8(HUD_OFF) = 0; }
         cut_begin(1, now);
         return;
     case S_WON:
@@ -1749,6 +1976,7 @@ static void frame(void)
         if (now >= M.t_over) {
             int next = M.state == S_WON ? (M.id + 1) % N_MISSIONS : M.id;
             M.t_over = now + 3600.0f;           /* once */
+            ds_game_music_end();
             if (M.state == S_WON && M.id == N_MISSIONS - 1 && ds_goto_menu("campaign complete")) return;
             ds_goto_mission(next, M.state == S_WON ? "mission complete" : "mission failed");
         }
@@ -1760,6 +1988,8 @@ static void frame(void)
     }
     p = &m->ph[M.phase];
     stage_tick(m, now);
+    escort_tick(now);
+    hunters_tick(now);
     radar_tick(now);
     tgt_test(now);
     if (M.cut) {
@@ -1797,6 +2027,7 @@ static void frame(void)
     }
     M.t_prev = now;
     left = phase_left(p, now);
+    if (left > 0 && none_left(m, p, now)) { CLOG("none left to shoot down"); left = 0; }
     if (p->limit > 0) {
         float rem = p->limit - (now - M.t_phase); char b[32];
         if (rem <= 0 && left > 0) { said_n = 0; radio(p->late, now); results(0, p->late ? p->late : "Out of time", now); return; }
@@ -1826,8 +2057,9 @@ static void frame(void)
     } else line(DS_LINE_CLOCK, "");
     if (left != M.last_left && left > 0 && p->progress && (p->kind == K_TYPE || p->kind == K_TYPE_PLAYER || p->kind == K_SERIALS || p->kind == K_GROUP)) {
         char b[160];
-        snprintf(b, sizeof b, p->progress, left);
-        radio_put(b, 1, now);
+        if (strchr(p->progress, '|')) progress_pick(p->progress, left, b, sizeof b);
+        else snprintf(b, sizeof b, p->progress, left);
+        if (b[0]) radio_put(b, 1, now);
     }
     M.last_left = left;
     if (left > 0) return;

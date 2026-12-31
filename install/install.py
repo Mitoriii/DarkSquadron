@@ -292,6 +292,11 @@ def main():
     os.makedirs(os.path.join(out, 'voices'), exist_ok=True)
     for name in os.listdir(voices):
         shutil.copyfile(os.path.join(voices, name), os.path.join(out, 'voices', name))
+    music = os.path.join(REPO, 'launcher', 'music')    # the missions' music, mission-1.ogg to mission-8.ogg: the player's own
+    os.makedirs(os.path.join(out, 'music'), exist_ok=True)
+    for name in os.listdir(music) if os.path.isdir(music) else []:
+        if name.endswith('.ogg'):
+            shutil.copyfile(os.path.join(music, name), os.path.join(out, 'music', name))
     if os.path.abspath(out) != os.path.abspath(proto):
         say('note: Launch.bat expects darksquadron_prototype.xbe and the data folder next to it; copy them to ' + out)
     say('done. Double-click Launch.bat in ' + out)

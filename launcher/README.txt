@@ -1,9 +1,9 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 46, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 47, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
-1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu" and "voices"
-   folders into the folder that holds darksquadron_prototype.xbe and the data folder. (If you used the
+1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
+   "music" folders into the folder that holds darksquadron_prototype.xbe and the data folder. (If you used the
    installer, it has already put them there.)
 2. Double-click Launch.bat.
    The first launch creates a "game" subfolder (a copy of the game, about 480 MB)
@@ -23,8 +23,8 @@ mission starts again. A completed mission leads to the next one.
 The best medal of each mission is kept in game\campaign.txt.
 
  1 First Strike     TIE Fighter, the city. Destroy the four sensor balloons
-                    (their guns shoot back), shoot down three X-wings, then
-                    stop a convoy of three corvettes (4 minutes).
+                    (their guns shoot back), shoot down four X-wings, then
+                    stop three corvettes and their escort (4 minutes).
  2 Hammer Fall      TIE Bomber. Bomb the five turbolasers east of the city: fly
                     level over them and release with B. Then three X-wings,
                     and two armed balloons to bring down within 3 minutes.
@@ -48,6 +48,22 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 47
+- First Strike opens straight on its first cutscene.
+- First Strike: the three corvettes lift off from the city and climb away, in
+  file, towards orbit.
+- First Strike: twelve X-wings instead of six. Six fly in formation with the
+  corvettes and break off when you come near, or when you fire on the convoy.
+- First Strike: the X-wings fight. Two or three at a time come after you, the
+  others take on your wingmen. The prototype's own went round in circles, or
+  flew at a marker on the ground. Your wingmen can wear them down now, but the
+  kill is yours.
+- Radio: the count is no longer given for every fighter; the lines vary.
+- Music: a theme for First Strike, which steps back when the radio speaks, and
+  one for the pause menu, which fades in and out. OPTIONS, "Game music" turns
+  both off. The files are in the "music" folder: pause.ogg, and mission-1.ogg
+  to mission-8.ogg for whichever missions you want music in.
 
 New in trial 46
 - First Strike: the ground of the city is back. Trial 45 had lost its texture.

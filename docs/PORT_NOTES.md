@@ -472,6 +472,29 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   `tools/lvbuild.py` takes `(name, bytes, n)` for a folder of n sections. The level's own textures
   stay where they are, the new ones go to the end of the pool.
 
+## First Strike's convoy and X-wings (trial 47)
+
+- A path (type 6 record) is listed at [level + 0x20], count at +0x1C; it is a uniform cubic B-spline.
+  +0x2C closed or not, +0xB8 the length up to each knot, +0xD4 where its numbers are in the `spl`
+  section, which is loaded at [0x6C9A20]: the control points (from the record's own position, +0x10),
+  then 15 Chebyshev coefficients a segment that turn a length into the curve's parameter.
+  `convoy_path()` in `src/ds_campaign.c` rewrites path 727 this way when First Strike loads.
+- `tools/build_levels.py` adds six copies of X-wing 709 to the city (736 to 741), switched off;
+  First Strike switches them on. `escort_tick()` keeps them beside the corvettes until they break off.
+- An X-wing's settings are in its record: +0xB4 turn rate, +0xB8 the same in a chase, +0xC0 speed,
+  +0xC4 least, +0xC8 most, +0xCC change of speed, +0x198 = 1 and +0x144 = 0x75 for one that hunts.
+- An AI craft keeps the id of what it flies at in +0x1CC and of what it fires at in +0x3A0. The city's
+  X-wings chose the wingmen's reference point (type 47, near the ground) and the ground turbolasers.
+  `hunters_tick()` gives two of them the player (three with the convoy) and the others a wingman.
+- `player_only` = 2 in an edit: others can wear the object down, only the player finishes it.
+- `none_left()`: X-wings can hit the ground; the phase ends when there are not enough of them left.
+
+## Music (trial 47)
+
+- `src/ds_voice.c`, `tune_*`: one thread mixes `music\mission-<n>.ogg` and `music\pause.ogg`. The
+  menu is open while the byte at 0x9ED571 is not 0. `DS_MUSIC_VOLUME` (0.62), `DS_MUSICLOG=1`.
+- The music itself is not in this repository: put your own files in `launcher/music`.
+
 ## Cutscenes (trial 46)
 
 - The prototype has no mission cutscene. It has cameras for its trailer: `ds_cam1` to `ds_cam7` and

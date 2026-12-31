@@ -14,7 +14,7 @@ OUT = os.path.join(HERE, '..', '..', 'launcher', 'voices')
 model, voices = sys.argv[1:3]
 work = sys.argv[3] if len(sys.argv) > 3 else '/tmp/voices'
 os.makedirs(work, exist_ok=True); os.makedirs(OUT, exist_ok=True)
-only = sys.argv[4] if len(sys.argv) > 4 else ''          # only the lines that contain this
+only = sys.argv[4] if len(sys.argv) > 4 else ''          # only the lines that contain this; --new = the lines without a file
 k = Kokoro(model, voices)
 
 def radio(n):
@@ -24,7 +24,7 @@ def radio(n):
 with ThreadPoolExecutor(3) as pool:
     jobs = []
     for t in lines():
-        if only not in t:
+        if os.path.exists(f'{OUT}/{name(t)}.ogg') if only == '--new' else only not in t:
             continue
         a, rate = k.create(t, voice='bm_george', speed=1.28 if len(t) > 45 else 1.12, lang='en-gb', sentence_pause=0.10, clause_pause=0.03, trim=False)
         sf.write(f'{work}/{name(t)}-dry.wav', a, rate)

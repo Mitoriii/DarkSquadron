@@ -39,7 +39,42 @@ SPARE_FLOCKS = [7] * 6                  # copies of record 7 (the A-wing flight)
 
 FALCON = b'millenniumfalcon_wm\0'       # model names in the freighters' records
 CORVETTE = b'blockaderunnergold\0\0'
+ESCORT = 709                            # the city's first X-wing, copied for the convoy's escort
+ESCORTS = 6
 DATA = []                               # the data folder, set by main
+
+
+def add_records(dat, copies):
+    """A `dat` section with copies of some of its records added, each
+    switched off (its "wait" switch, +0x5C, set). Returns it and the serial
+    number of the first copy. See space_level for the two tables."""
+    dat = bytearray(dat)
+    n_obj, rel = struct.unpack_from('<2I', dat, 4)
+    n_named, absolute = struct.unpack_from('<2I', dat, 0x6C)
+    objects = [rel + r for r in struct.unpack_from('<%di' % n_obj, dat, rel)]
+    named = list(struct.unpack_from('<%dI' % n_named, dat, absolute))
+    by_serial = {struct.unpack_from('<I', dat, p + 4)[0]: p for p in objects}
+    while len(dat) % 4:
+        dat.append(0)
+    first = n_named + 1
+    for i, source in enumerate(copies):
+        p = by_serial[source]
+        size = struct.unpack_from('<I', dat, p + 8)[0]
+        record = bytearray(dat[p:p + size])
+        struct.pack_into('<I', record, 4, first + i)
+        struct.pack_into('<I', record, 0x5C, 1)
+        objects.append(len(dat))
+        named.append(len(dat))
+        dat += record
+        while len(dat) % 4:
+            dat.append(0)
+    new_rel = len(dat)
+    dat += struct.pack('<%di' % len(objects), *[q - new_rel for q in objects])
+    new_abs = len(dat)
+    dat += struct.pack('<%dI' % len(named), *named)
+    struct.pack_into('<2I', dat, 0x04, len(objects), new_rel)
+    struct.pack_into('<2I', dat, 0x6C, len(named), new_abs)
+    return dat, first
 
 
 def texture_pool(sections):
@@ -188,6 +223,8 @@ def city_level(entry):
                     renamed += 1
             if renamed != 5:
                 raise SystemExit('the city level has %d freighters, 5 expected' % renamed)
+            blob, first = add_records(blob, [ESCORT] * ESCORTS)
+            print('city: X-wings %d to %d added, switched off' % (first, first + ESCORTS - 1))
             blob = bytes(blob)
         elif name.endswith('_tpi'):
             blob = tpi
