@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 48, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 49, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -8,7 +8,9 @@ Installation
 2. Double-click Launch.bat.
    The first launch creates a "game" subfolder (a copy of the game, about 480 MB)
    and puts the campaign's levels in it. The original files are not modified.
-3. The main menu opens: START, then a mission.
+3. The main menu opens: START takes you to the bridge of a Star Destroyer, where
+   you choose a mission. The first START unpacks the bridge (menu\bridge.pak)
+   into a "bridge" subfolder, about 25 MB; this happens once.
 
 OPERATION SANDSTORM
 Eight missions flown for the Empire, made from what the prototype contains: its
@@ -48,6 +50,23 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 49
+- START no longer opens a list: it opens the bridge of a Star Destroyer, with Darth
+  Vader at the window and one hologram for each of the eight missions. The screen
+  was in the prototype's program; its data came from another build.
+  Left / right     the other missions (stick, D-pad, A D or the arrow keys)
+  Y / Triangle     the mission's description, spoken as well (V on the keyboard)
+  A / Cross        the craft you will fly, then A again to start (Z)
+  B / Circle       back; from the missions, back to the main menu (X)
+  The medal won is shown beside the mission's name.
+- "Abort mission" and the end of the last mission come back to the bridge.
+- The holograms all show the same film for now, one of the prototype's own: each
+  mission will have its own later.
+- The menu's music goes on during the choice (OPTIONS, "Menu music").
+- A rare freeze (picture stopped, seen once in tests in First Strike) should be gone:
+  two parts of the sound engine could change the same list at once.
+- Without menu\bridge.pak, START opens the list of missions as before.
 
 New in trial 48
 - First Strike is easier. One X-wing at a time comes after you, two once the
@@ -161,8 +180,8 @@ New in trial 39
 
 New in trial 38
 - Main menu, with the Dark Squadron logo and its own music.
-  START        the eight missions, with the best medal and time of each. The
-               list opens on the first mission not completed yet.
+  START        the eight missions, with the best medal and time of each (on the
+               bridge since trial 49). It opens on the first mission not completed yet.
   FREE FLIGHT  five levels without missions.
   OPTIONS      graphics card or software renderer, full screen, menu music,
                radio voices.

@@ -13,6 +13,8 @@
 4. DirectSound's "voice lists busy" counter (recomp_0129.c, recomp_0130.c): its
    16 additions and subtractions go through ds_sound_busy() of src/ds_fixes.c.
    Two host threads doing them at once lost one, and the game froze.
+5. The mission selection on the Imperial bridge (recomp_0108.c, recomp_0109.c)
+   has eight holograms instead of five, their clips chosen by src/ds_bridge.c.
 The script stops if anything it expects is missing: the generated code must
 come from the same executable and the same version of the recompiler."""
 import json, os, re, sys
@@ -26,6 +28,55 @@ def read(path):
 def write(path, text):
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
+
+def bridge(gen):
+    """FElevelSelectImperial: five holograms become eight. The object grows from 0xF8 to
+    0x130 bytes: the holograms (+0xE4) run on past its end, their angles move from +0xC4 to
+    +0x110."""
+    five = '(uint32_t)(5) & 0xFFFFFFFFu;'
+    changes = {
+        'recomp_0108.c': {'003B9F80': [('PUSH32(esp, 0xF8);', 'PUSH32(esp, 0x130);', 1)]},
+        'recomp_0109.c': {
+            '003C0320': [(five, five.replace('5', '8'), 1)],
+            '003C0360': [('ebp = 5;', 'ebp = 8;', 1)],
+            '003C0B40': [(five, five.replace('5', '8'), 1)],
+            '003C0B80': [(five, five.replace('5', '8'), 2)],
+            '003C1FC0': [('ebx = 5;', 'ebx = 8;', 1)],
+            '003C2010': [('MEM32(esi + eax * 4 + 0xC4)', 'MEM32(esi + eax * 4 + 0x110)', 1)],
+            '003C39C0': [(five, five.replace('5', '8'), 1), ('ebx = 5;', 'ebx = 8;', 1), ('MEM32(edi + -32)', 'MEM32(edi + 0x2C)', 1)],
+            '003C3590': [
+                (five, five.replace('5', '8'), 4),
+                ('MEM32(esi + 0xBC) = 4;', 'MEM32(esi + 0xBC) = 7;', 1),
+                ('ecx = esi + 0xC4;', 'ecx = esi + 0x110;', 1),
+                ('MEM32(esi + eax * 4 + 0xC4)', 'MEM32(esi + eax * 4 + 0x110)', 1),
+                ('\nloc_003C3728: ;\n', """
+loc_003C3728: ;
+    {   /* the port's: mission 0x22 + n on hologram n */
+        extern uint32_t ds_bridge_video(uint32_t);
+        ecx = MEM32(esi + edi * 4 + 0xE4);
+        PUSH32(esp, ds_bridge_video(edi));
+        PUSH32(esp, edi + 0x22);
+        PUSH32(esp, ebx);
+        PUSH32(esp, ebx);
+        g_ebp = ebp; g_seh_ebp = ebp;
+        PUSH32(esp, 0x003C37ACu); RECOMP_ABI_CALL(0x003C3EA0u, sub_003C3EA0);
+        goto loc_003C37AC;
+    }
+""", 1)]}}
+    for name, funcs in changes.items():
+        path = os.path.join(gen, name)
+        text = read(path)
+        for fn, edits in funcs.items():
+            m = re.search(r'\nvoid sub_%s(?:_orig)?\(void\)\n\{.*?\n\}\n' % fn, text, re.S)
+            if not m:
+                raise SystemExit('%s: sub_%s not found' % (name, fn))
+            body = m.group(0)
+            for old, new, count in edits:
+                if body.count(old) != count:
+                    raise SystemExit('sub_%s: expected %d of "%s", found %d' % (fn, count, old.strip(), body.count(old)))
+                body = body.replace(old, new)
+            text = text[:m.start()] + body + text[m.end():]
+        write(path, text)
 
 def main(gen):
     here = os.path.dirname(os.path.abspath(__file__))
@@ -76,6 +127,7 @@ def main(gen):
         write(path, 'void ds_sound_busy(volatile unsigned int *count, int step);\n' + ''.join(parts))
     if busy != 16:
         raise SystemExit('DirectSound: expected 16 changes of the busy counter, found %d' % busy)
+    bridge(gen)
     print('generated code fixed: %d functions renamed, %d counter changes made atomic, recomp_types.h and recomp_0001.c patched' % (done, busy))
 
 if __name__ == '__main__':

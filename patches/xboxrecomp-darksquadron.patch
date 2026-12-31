@@ -557,10 +557,29 @@ index 2c61727..60806ec 100644
  
  static void kernel_thunk_dispatch_body(void)
 diff --git a/src/kernel/kernel_file.c b/src/kernel/kernel_file.c
-index 398ae5e..1644082 100644
+index 398ae5e..4d64987 100644
 --- a/src/kernel/kernel_file.c
 +++ b/src/kernel/kernel_file.c
-@@ -644,6 +644,18 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
+@@ -506,6 +506,18 @@ NTSTATUS __stdcall xbox_NtReadFile(
+         result = ReadFile(FileHandle, Buffer, Length, &bytes_read, NULL);
+     }
+ 
++    {   /* RECOMP_READLOG=<file>: what is read of each file, "offset length name" a line */
++        static const char *to = (const char *)-1; static FILE *out;
++        if (to == (const char *)-1) { to = getenv("RECOMP_READLOG"); out = to ? fopen(to, "a") : NULL; }
++        if (out && result && bytes_read) {
++            char name[MAX_PATH] = ""; LARGE_INTEGER at, none; none.QuadPart = 0;
++            GetFinalPathNameByHandleA(FileHandle, name, MAX_PATH, 0);
++            if (ByteOffset && ByteOffset->QuadPart >= 0) at = *ByteOffset;
++            else { SetFilePointerEx(FileHandle, none, &at, FILE_CURRENT); at.QuadPart -= bytes_read; }
++            fprintf(out, "%lld %lu %s\n", (long long)at.QuadPart, (unsigned long)bytes_read, name); fflush(out);
++        }
++    }
++
+     if (result || GetLastError() == ERROR_HANDLE_EOF) {
+         IoStatusBlock->Information = bytes_read;
+         if (bytes_read == 0 && Length > 0) {
+@@ -644,6 +656,18 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
              IoStatusBlock->Information = sizeof(XBOX_FILE_POSITION_INFORMATION);
              return STATUS_SUCCESS;
          }
@@ -579,7 +598,7 @@ index 398ae5e..1644082 100644
          case XboxFileNetworkOpenInformation: {
              PXBOX_FILE_NETWORK_OPEN_INFORMATION info = (PXBOX_FILE_NETWORK_OPEN_INFORMATION)FileInformation;
              BY_HANDLE_FILE_INFORMATION fi;
-@@ -802,6 +814,15 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
+@@ -802,6 +826,15 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
          return STATUS_INVALID_PARAMETER;
  
      switch (FsInformationClass) {
@@ -595,7 +614,7 @@ index 398ae5e..1644082 100644
          case XboxFileFsSizeInformation: {
              PXBOX_FILE_FS_SIZE_INFORMATION info = (PXBOX_FILE_FS_SIZE_INFORMATION)FsInformation;
              ULARGE_INTEGER free_bytes, total_bytes, total_free;
-@@ -967,7 +988,7 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
+@@ -967,7 +1000,7 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
          WCHAR* clean_path = dir_path;
          if (wcsncmp(clean_path, L"\\\\?\\", 4) == 0)
              clean_path += 4;
@@ -604,7 +623,7 @@ index 398ae5e..1644082 100644
              WCHAR pattern_wide[MAX_PATH];
              MultiByteToWideChar(CP_ACP, 0, FileName->Buffer, FileName->Length,
                                  pattern_wide, MAX_PATH);
-@@ -978,6 +999,8 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
+@@ -978,6 +1011,8 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
          }
          ctx->find_handle = FindFirstFileW(search_path, &ctx->find_data);
          if (ctx->find_handle == INVALID_HANDLE_VALUE) {
@@ -613,7 +632,7 @@ index 398ae5e..1644082 100644
              ctx->find_handle = NULL;
              IoStatusBlock->Status = STATUS_NO_MORE_FILES;
              return STATUS_NO_MORE_FILES;
-@@ -1733,6 +1756,15 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
+@@ -1733,6 +1768,15 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
          return STATUS_INVALID_PARAMETER;
  
      switch (FsInformationClass) {
@@ -744,10 +763,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..03c44b8
+index 0000000..e45b78e
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2672 @@
+@@ -0,0 +1,2674 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -2710,8 +2729,10 @@ index 0000000..03c44b8
 +            cg_Scissor((GLint)s_gpu.clip_x, (GLint)s_gpu.clip_y, (GLsizei)s_gpu.clip_w,
 +                      (GLsizei)s_gpu.clip_h);
 +    } else {
-+        uint32_t x0 = s_gpu.clear_rect_h & 0xFFFF, x1 = (s_gpu.clear_rect_h >> 16) + 1;
-+        uint32_t y0 = s_gpu.clear_rect_v & 0xFFFF, y1 = (s_gpu.clear_rect_v >> 16) + 1;
++        /* The rectangle is in pixels, the surface in samples: 2 across with 2x antialiasing. */
++        uint32_t sx = s_gpu.aa_sx > 1.0f ? (uint32_t)s_gpu.aa_sx : 1, sy = s_gpu.aa_sy > 1.0f ? (uint32_t)s_gpu.aa_sy : 1;
++        uint32_t x0 = (s_gpu.clear_rect_h & 0xFFFF) * sx, x1 = ((s_gpu.clear_rect_h >> 16) + 1) * sx;
++        uint32_t y0 = (s_gpu.clear_rect_v & 0xFFFF) * sy, y1 = ((s_gpu.clear_rect_v >> 16) + 1) * sy;
 +        cg_Scissor((GLint)x0, (GLint)y0, (GLsizei)(x1 - x0), (GLsizei)(y1 - y0));
 +    }
 +    if (param & 0xF0) {

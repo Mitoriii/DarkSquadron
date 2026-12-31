@@ -1407,7 +1407,7 @@ uint32_t ds_call(void (*fn)(void), uint32_t c, uint32_t d, int n, const uint32_t
 }
 static uint32_t ds_fbits(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 
-static uint32_t ds_line_new(float x, float y, int justify, float scale)
+uint32_t ds_line_new(float x, float y, int justify, float scale)
 {
     uint32_t a[5], p, t, font;
     a[0] = 0x70; a[1] = 0;
@@ -1424,7 +1424,7 @@ static uint32_t ds_line_new(float x, float y, int justify, float scale)
     return t;
 }
 
-static void ds_line_set(uint32_t t, const char *s)
+void ds_line_set(uint32_t t, const char *s)
 {
     uint32_t sp = g_esp, buf, a[1]; int i, n = (int)strlen(s);
     if (n > 150) n = 150;
@@ -1433,6 +1433,12 @@ static void ds_line_set(uint32_t t, const char *s)
     MEM8(buf + n) = 0;
     a[0] = buf; ds_call(sub_0006EDD0, t, 0, 1, a);
     g_esp = sp;
+}
+
+void ds_line_free(uint32_t t)
+{
+    ds_call(sub_0006EC80, t, 0, 0, 0);
+    ds_call(sub_0001AAA0, t - 4, 0, 0, 0);
 }
 
 void sub_002B0ED0(void)
@@ -1490,8 +1496,7 @@ void sub_002B0FE0(void)
 {
     int i;
     for (i = 0; i < DS_LINES; i++) if (ds_line[i]) {
-        ds_call(sub_0006EC80, ds_line[i], 0, 0, 0);
-        ds_call(sub_0001AAA0, ds_line[i] - 4, 0, 0, 0);
+        ds_line_free(ds_line[i]);
         ds_line[i] = 0;
     }
     sub_002B0FE0_orig();
@@ -1962,7 +1967,15 @@ void sub_0004D180(void)
  * knot: the interrupt thread goes round for ever and the picture stops.
  * tools/apply_gen_fixes.py sends the 16 changes here. Between the "+1" and the
  * "-1" the lists belong to one thread; the interrupt routine takes its turn
- * like the others. No wait is longer than a tenth of a second.
+ * like the others. No wait is longer than a second.
+ * The counter is not the library's only protection: it raises the processor's
+ * interrupt level (sub_004922EC, back in sub_0049230E) around other changes of
+ * the same lists, which on one processor keeps the deferred routine
+ * (sub_0049B98E) out. Here it kept nobody out. A freeze seen once in First
+ * Strike had the deferred routine going round one of those lists for ever, as it
+ * would when a voice is taken off under its feet. All of it takes the same turn
+ * now. Nothing waits at that level, so neither side
+ * can hold the other up for long.
  * For tests: DS_SOUND_RACE=<microseconds> is the old way, with that long
  * between the read and the write (the freeze comes within seconds);
  * DS_SOUND_HOLD=<microseconds> keeps the lists that much longer, and counts
@@ -1988,7 +2001,7 @@ static void snd_take(void)
         unsigned long t0 = GetTickCount();
         __sync_fetch_and_add(&snd_waits, 1);
         while (!__sync_bool_compare_and_swap(&snd_owner, 0, me)) {
-            if (GetTickCount() - t0 >= 100) { __sync_fetch_and_add(&snd_late, 1); return; }
+            if (GetTickCount() - t0 >= 1000) { __sync_fetch_and_add(&snd_late, 1); return; }
             SwitchToThread();
         }
     }
@@ -2029,6 +2042,32 @@ void sub_0049B3C8(void)
     if (snd_race > 0) { sub_0049B3C8_orig(); return; }
     snd_take();
     sub_0049B3C8_orig();
+    snd_leave();
+}
+
+#define SND_MARK 0xA55Au                /* in the two unused bytes of the library's guard object */
+extern void sub_004922EC_orig(void);    /* ecx = guard: raise the level, keep the old one */
+extern void sub_0049230E_orig(void);    /* ecx = guard: back to it */
+extern void sub_0049B98E_orig(void);    /* the deferred routine */
+void sub_004922EC(void)
+{
+    uint32_t guard = g_ecx;
+    if (snd_race <= 0) snd_take();
+    sub_004922EC_orig();
+    MEM16(guard + 2) = snd_race <= 0 ? SND_MARK : 0;
+}
+void sub_0049230E(void)
+{
+    uint32_t guard = g_ecx; int mine = MEM16(guard + 2) == SND_MARK;
+    MEM16(guard + 2) = 0;
+    sub_0049230E_orig();
+    if (mine) snd_leave();
+}
+void sub_0049B98E(void)
+{
+    if (snd_race > 0) { sub_0049B98E_orig(); return; }
+    snd_take();
+    sub_0049B98E_orig();
     snd_leave();
 }
 
@@ -2195,7 +2234,8 @@ static void pad_layout(int pad, uint8_t *r)
 void ds_pad_init(void)
 {
     const char *e = getenv("DS_PAD_LAYOUT");
-    if (!e || atoi(e)) xbox_PadLayout = pad_layout;
+    extern int ds_bridge_on;            /* nothing flies there: the pad as it is */
+    if ((!e || atoi(e)) && !ds_bridge_on) xbox_PadLayout = pad_layout;
 }
 
 /* The outside camera. sub_0003B380 gives the picture's camera its matrix (stack:

@@ -23,6 +23,7 @@ def lines(path=SRC):
     for s in re.findall(r'#define \w+_DOWN "([^"]*)"', open(path).read()):      # the lists of lines for a kill
         out += [t for t in s.split('|') if t not in out]
     out += [t for t in re.findall(r'\bradio\("([^"]+)"', open(path).read()) if t not in out]
+    out += [t for t in re.findall(r'^      "([^"]+)" \},$', open(os.path.join(os.path.dirname(path), 'ds_bridge.c')).read(), re.M) if t not in out]     # the missions' descriptions
     assert len({name(t) for t in out}) == len(out), 'two lines share a file name'
     return out
 

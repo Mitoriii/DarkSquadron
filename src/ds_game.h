@@ -16,6 +16,10 @@
 #define DS_ROWS         6
 extern char ds_line_text[DS_LINES][160];
 void ds_line_colour(int line, unsigned r, unsigned g, unsigned b);
+/* A line of one's own, outside a mission: hidden until byte +1 is set. */
+uint32_t ds_line_new(float x, float y, int justify, float scale);      /* 0..1 of the screen; justify 0 left, 2 centre, 3 right */
+void ds_line_set(uint32_t line, const char *s);
+void ds_line_free(uint32_t line);
 void ds_lines_hide(void);                                  /* until the next frame of play */
 
 /* Call a game function: ecx, edx, then stack arguments (first one lowest). */

@@ -1,6 +1,7 @@
 /* The main menu: shown in the game's window before the game itself starts.
  *
- * START lists the eight missions with the medals won; FREE FLIGHT the levels
+ * START opens the bridge (ds_bridge.c) or, without its data, lists the eight
+ * missions with the medals won; FREE FLIGHT the levels
  * without missions; OPTIONS the renderer, full screen, the menu's music
  * and the radio voices.
  * The choice is passed on the way Launch.bat used to: environment variables
@@ -53,6 +54,7 @@ static uint32_t *canvas, *backdrop;             /* W x H, 0x00RRGGBB */
 #define OPTIONS_FILE "game\\options.txt"
 static struct { int software, fullscreen, music, tunes, voices; } opt = { 0, 0, 1, 1, 1 };
 extern int ds_voice_on, ds_game_music_on;
+void ds_menu_music_in_game(void) { extern void ds_game_music(int); if (opt.music) ds_game_music(99); }      /* the bridge keeps the menu's music */
 static void options_load(void)
 {
     FILE *f = fopen(OPTIONS_FILE, "r"); char ln[80]; int v;
@@ -268,9 +270,11 @@ enum { S_TITLE, S_MISSIONS, S_FREE, S_OPTIONS };
 static const char *const free_name[] = { "City", "AT-ST", "Sunset", "Night desert", "Space battle" };
 static const char *const free_level[] = { "", "prototype01:2", "prototype01:4", "prototype01:5", "prototype01:8" };
 static int screen, sel, sel_title, done, mission_n; static int hit_x0, hit_x1, hit_y, hit_h, hit_n;
-static int choice_mission = -1, choice_free = -1;
+static int choice_mission = -1, choice_free = -1, choice_bridge;
 static HANDLE ev_done;
 
+extern int ds_bridge_available(void);   /* ds_bridge.c */
+extern void ds_bridge_boot(void);
 static int entries(void) { return screen == S_TITLE ? 4 : screen == S_MISSIONS ? mission_n : 5; }
 static void go(int s)
 {
@@ -286,7 +290,8 @@ static void key_ok(HWND h)
 {
     if (done) return;
     if (screen == S_TITLE) {
-        if (sel == 3) PostMessageA(h, WM_CLOSE, 0, 0); else go(sel == 0 ? S_MISSIONS : sel == 1 ? S_FREE : S_OPTIONS);
+        if (sel == 3) PostMessageA(h, WM_CLOSE, 0, 0); else if (sel == 0 && ds_bridge_available()) { choice_bridge = 1; done = 1; }
+        else go(sel == 0 ? S_MISSIONS : sel == 1 ? S_FREE : S_OPTIONS);
     } else if (screen == S_MISSIONS) { choice_mission = sel; done = 1; }
     else if (screen == S_FREE) { choice_free = sel; done = 1; }
     else {
@@ -580,14 +585,21 @@ void ds_menu_boot(void)
     if (!e || !*e) return;
     options_load();
     if (opt.fullscreen && !getenv("RECOMP_FULLSCREEN")) _putenv("RECOMP_FULLSCREEN=1");
-    if (atoi(e) && getenv("RECOMP_FB_WINDOW")) {
+    if (atoi(e) == 2 && ds_bridge_available()) choice_bridge = 1;       /* from a mission: straight to the bridge */
+    else if (atoi(e) && getenv("RECOMP_FB_WINDOW")) {
         while (ds_campaign_info(mission_n, &a, &b, &c, &m, &t)) mission_n++;
         ev_done = CreateEventA(NULL, TRUE, FALSE, NULL);
         xbox_fb_premenu = menu_run;
         xbox_FramebufferWindowStart();
         WaitForSingleObject(ev_done, INFINITE);
         _putenv("RECOMP_LOADING_TEXT=");
-        if (choice_free >= 0) {
+        if (choice_bridge) {            /* on the first mission not completed yet, unless one was played */
+            const char *was = getenv("DS_MISSION"); int i;
+            if (!was || !*was) {
+                for (i = 0; i < mission_n; i++) { ds_campaign_info(i, &a, &b, &c, &m, &t); if (m < 0) break; }
+                snprintf(buf, sizeof buf, "DS_MISSION=%d", i < mission_n ? i : 0); _putenv(buf);
+            }
+        } else if (choice_free >= 0) {
             _putenv("DS_CAMPAIGN=0"); _putenv("DS_MISSION=");
             snprintf(buf, sizeof buf, "RECOMP_LOADING_TEXT=%s", free_name[choice_free]); _putenv(buf);
             if (free_level[choice_free][0]) { f = fopen("game\\startlvl.txt", "w"); if (f) { fprintf(f, "%s\n", free_level[choice_free]); fclose(f); } }
@@ -596,8 +608,9 @@ void ds_menu_boot(void)
             _putenv("DS_CAMPAIGN=1");
             snprintf(buf, sizeof buf, "DS_MISSION=%d", choice_mission); _putenv(buf);
         }
-        fprintf(stderr, "[MENU] chosen: %s %d, %s renderer\n", choice_free >= 0 ? "free flight" : "mission", (choice_free >= 0 ? choice_free : choice_mission) + 1, opt.software ? "software" : "OpenGL"); fflush(stderr);
+        if (!choice_bridge) fprintf(stderr, "[MENU] chosen: %s %d, %s renderer\n", choice_free >= 0 ? "free flight" : "mission", (choice_free >= 0 ? choice_free : choice_mission) + 1, opt.software ? "software" : "OpenGL"); fflush(stderr);
     }
+    if (choice_bridge) ds_bridge_boot();
     _putenv("DS_MENU=0");
     ds_voice_on = opt.voices; ds_game_music_on = opt.tunes;
     if (opt.software) _putenv("RECOMP_GL="); else _putenv("RECOMP_GL=1");

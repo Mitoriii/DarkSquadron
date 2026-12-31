@@ -59,6 +59,8 @@ static DWORD WINAPI voice_run(LPVOID u)
     }
 }
 
+void ds_voice_stop(void) { InterlockedIncrement(&want); }
+
 float ds_voice_say(const char *s)
 {
     static int state; char n[64], p[MAX_PATH]; stb_vorbis *v; float t; int err;
@@ -133,7 +135,7 @@ static DWORD WINAPI tune_run(LPVOID u)
     WAVEHDR hd[NB]; WAVEFORMATEX wf; HWAVEOUT wo = NULL; char p[MAX_PATH]; int i, n, was = 0, log = getenv("DS_MUSICLOG") != NULL; unsigned rate = 0; float full = 0.62f;
     (void)u;
     if (getenv("DS_MUSIC_VOLUME")) full = (float)atof(getenv("DS_MUSIC_VOLUME"));
-    snprintf(p, sizeof p, "music\\mission-%d.ogg", tune_n);
+    snprintf(p, sizeof p, tune_n == 99 ? "menu\\music.ogg" : "music\\mission-%d.ogg", tune_n);       /* 99: the bridge */
     if (tune_n > 0) tune_open(&game, p, full, &rate);
     tune_open(&menu, "music\\pause.ogg", full * 1.3f, &rate);
     if (!game.v && !menu.v) return 0;
@@ -157,7 +159,7 @@ static DWORD WINAPI tune_run(LPVOID u)
 
 void ds_game_music(int mission)         /* 1 to 8, 0 = free flight: the pause menu's only */
 {
-    if (tune_n >= 0 || !ds_game_music_on || getenv("RECOMP_MUTE")) return;
+    if (tune_n >= 0 || (!ds_game_music_on && mission != 99) || getenv("RECOMP_MUTE")) return;
     tune_n = mission; ds_voice_beat();
     CloseHandle(CreateThread(NULL, 0, tune_run, NULL, 0, NULL));
 }

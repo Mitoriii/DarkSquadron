@@ -16,3 +16,5 @@ launcher/menu/background.png
 launcher/menu/scene*.png
 # The missions' music: each player's own files
 launcher/music/*.ogg
+# The bridge: data of another build of the game
+*.pak

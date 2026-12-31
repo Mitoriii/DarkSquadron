@@ -587,7 +587,7 @@ void ds_campaign_level(int sublevel, int load_number)
     const char *e; int i, id = -1;
     static const int by_sub[8] = { 0, 2, -1, 3, 4, -1, -1, 5 };    /* the mission a level starts when none is asked for */
     if (ds_campaign_on() || getenv("DS_TEST_KILL") || getenv("DS_TEST_SERIAL") || getenv("DS_TEST_DIE") || getenv("DS_TEST_OBJECTS") || getenv("DS_TEST_PROBE") || getenv("DS_TEST_SCAN") || getenv("DS_TEST_BOT") || getenv("DS_TEST_PRESS")) ds_frame_hook = frame;
-    if (!ds_campaign_on()) { ds_game_music(0); return; }
+    if (!ds_campaign_on()) { extern int ds_bridge_on; if (!ds_bridge_on) ds_game_music(0); return; }
     ds_kill_hook = on_kill;
     if (load_number > 1) {
         if (M.id >= 0) ds_goto_mission(M.state == S_WON || (M.state == S_RUN && !M.out_of_lives) ? (M.id + 1) % N_MISSIONS : M.id, "the game loads another level");

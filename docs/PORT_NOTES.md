@@ -497,6 +497,32 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   pursuit, then 10 seconds of peace; `ds_rolling()` (a roll held 0.7 s) shakes them off.
   `flight_tick()` flies 711 to 714 in two pairs during their cutscene; let alone they dive into the valley.
 
+## The Imperial bridge (trial 49)
+
+- The executable holds the mission selections of the finished trilogy game: `FElevelSelectTrilogy`
+  (vtable 0x603148) and `FElevelSelectImperial` (0x603170), the bridge with Darth Vader, which the
+  sub-level `frontend:6` opens. Their data is not in the prototype. It comes from another build,
+  whose pools cannot be mixed with the prototype's (same names, other objects): the bridge has a
+  game folder of its own, `bridge`, and runs in a process of its own. `src/ds_bridge.c`.
+- `menu\bridge.pak` (`tools/make_bridge.py`) keeps the 25 MB of those files that the screen reads,
+  found with `RECOMP_READLOG=<file>`. The first START writes them back at their places in sparse
+  files. It is game data: not in this repository. Without it, START lists the missions.
+- Object of `FElevelSelectImperial`: +0x08 the hologram shown, +0x0C title, +0x1C list of craft, +0x44
+  closing, +0x45 closed, +0x46 closed with B, +0x48 input, +0x52 the list of craft is up, +0xB4 and
+  +0xB8 hologram shown and chosen, +0xBC the last, +0xC0 progress of a turn, +0xC4 their angles, +0xD8
+  the angle now, +0xE4 the holograms. Five of them; `bridge()` in `tools/apply_gen_fixes.py` makes
+  them eight, and moves the angles to +0x110.
+- It asks for a mission by id: name `sub_003C9290`, medal `sub_000CC530`, locked `sub_000CDDE0`, craft
+  `sub_003C7D30`, narrator `sub_003BFA40`. Ids 0x22 to 0x29 are the eight missions here.
+- Films: `d:\data\RSFrontendVideos.vid`, by number (`ds_bridge_video`; `DS_BRIDGE_VIDEO=<n>` tries
+  another: 1, 5, 0x10 and 0x13 are the ones the prototype's Imperial missions use).
+- Levels laid out with 2x antialiasing (the front end, the hangar) had half their picture never
+  cleared: SET_CLEAR_RECT is in pixels, the surface in samples (`nvgl_clear`).
+
+- DirectSound (all levels): its raised interrupt level (`sub_004922EC`, `sub_0049230E`) and its deferred
+  routine (`sub_0049B98E`) now share the lock of the "lists busy" counter (`snd_take`, trial 40). With
+  `DS_SOUND_HOLD=200`, six starts of First Strike: 1,000 to 2,000 collisions each, none too long, no freeze.
+
 ## Music (trial 47)
 
 - `src/ds_voice.c`, `tune_*`: one thread mixes `music\mission-<n>.ogg` and `music\pause.ogg`. The

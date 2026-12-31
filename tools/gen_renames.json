@@ -55,6 +55,11 @@
   "sub_000C66C0",
   "sub_000C6800"
  ],
+ "recomp_0016.c": [
+  "sub_000CC530",
+  "sub_000CD030",
+  "sub_000CDDE0"
+ ],
  "recomp_0018.c": [
   "sub_000D46D0",
   "sub_000D4810",
@@ -110,16 +115,33 @@
  "recomp_0093.c": [
   "sub_002EC030"
  ],
+ "recomp_0108.c": [
+  "sub_003B9ED0"
+ ],
+ "recomp_0109.c": [
+  "sub_003BFA40",
+  "sub_003C1FC0",
+  "sub_003C2010",
+  "sub_003C3590",
+  "sub_003C7D30",
+  "sub_003C7F60"
+ ],
  "recomp_0110.c": [
+  "sub_003C9290",
   "sub_003CEFE0"
  ],
  "recomp_0113.c": [
   "sub_003F0740"
  ],
+ "recomp_0127.c": [
+  "sub_004922EC",
+  "sub_0049230E"
+ ],
  "recomp_0128.c": [
   "sub_00494C62"
  ],
  "recomp_0129.c": [
-  "sub_0049B3C8"
+  "sub_0049B3C8",
+  "sub_0049B98E"
  ]
 }
