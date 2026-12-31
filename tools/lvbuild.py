@@ -110,7 +110,10 @@ def lv_build(sections):
     name of an earlier section's bytes. Builds a level file from scratch: u32
     start of data, 20-byte entries {name offset, offset, size, 0, offset of the
     closing entry}, a closing entry {0, 0, 0, 0, start of names}, the names,
-    then every section aligned on 128 bytes."""
+    then every section aligned on 128 bytes.
+    (name, bytes, n) is a folder that holds the next n sections, given as
+    aliases: its fourth field is 128, its fifth its own end, which is also the
+    fifth field of what it holds. The ground is one: `h16`, with `streamInfo`."""
     n = len(sections)
     term = 4 + 20 * n
     names_at = term + 20
@@ -120,6 +123,7 @@ def lv_build(sections):
     ds = (names_at + len(names) + 1 + 31) // 32 * 32
     head = bytearray(ds)
     body = bytearray(); where = {}
+    inside, folder_end = 0, term
     for i, s in enumerate(sections):
         if len(s) > 2 and s[1] is None:
             off, size = where[s[2]]
@@ -127,7 +131,12 @@ def lv_build(sections):
             while len(body) % ALIGN: body.append(0)
             off, size = len(body), len(s[1]); body += s[1]
         where[s[0]] = (off, size)
-        struct.pack_into('<5I', head, 4 + 20 * i, name_off[i], off, size, 0, term)
+        kind, end = 0, term
+        if inside:
+            inside -= 1; end = folder_end
+        elif len(s) > 2 and s[1] is not None:
+            inside = s[2]; kind = 128; end = folder_end = 4 + 20 * (i + 1 + s[2])
+        struct.pack_into('<5I', head, 4 + 20 * i, name_off[i], off, size, kind, end)
     struct.pack_into('<5I', head, term, 0, 0, 0, 0, names_at)
     head[names_at:names_at + len(names)] = names
     struct.pack_into('<I', head, 0, ds)

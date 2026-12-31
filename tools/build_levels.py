@@ -160,10 +160,20 @@ def city_level(entry):
     else:
         raise SystemExit('bData.pool has no Blockade Runner')
     sections = lvbuild.lv_split(entry(CITY_ENTRY))
-    magic, textures = texture_pool(sections)
-    have = set(key for key, flags, blob in textures)
+    have = set(key for key, flags, blob in texture_pool(sections)[1])
     extra = [t for t in texture_pool(battle)[1] if t[0] in model and t[0] not in have]
-    tpi, tpd = texture_pool_build(magic, textures + extra)
+    # the level's own textures stay exactly where they are; the new ones go at the end
+    tpi = bytearray([b for n, b in sections if n.endswith('_tpi')][0])
+    tpd = bytearray([b for n, b in sections if n.endswith('_tpd')][0])
+    count = struct.unpack_from('<I', tpi, 4)[0]
+    tpi = tpi[:8 + 28 * count]
+    for key, flags, blob in extra:
+        while len(tpd) % 128:
+            tpd.append(0)
+        tpi += key + struct.pack('<I', len(tpd) // 32) + flags
+        tpd += blob
+    struct.pack_into('<I', tpi, 4, count + len(extra))
+    tpi, tpd = bytes(tpi), bytes(tpd)
     out = []
     for name, blob in sections:
         if name == 'dat':
@@ -183,7 +193,8 @@ def city_level(entry):
             blob = tpi
         elif name.endswith('_tpd'):
             blob = tpd
-        out.append((name, blob))
+        # the ground: `h16` is a folder that holds `streamInfo`, the same bytes
+        out.append((name, blob, 1) if name == 'h16' else (name, None, 'h16') if name == 'streamInfo' else (name, blob))
         if name == 'MillenniumFalcon_wm_dref':
             out.append(('BlockadeRunnerGold_dref', corvette))
     print('city: freighters use the Blockade Runner, %d textures added' % len(extra))

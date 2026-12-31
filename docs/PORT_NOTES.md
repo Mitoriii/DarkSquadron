@@ -462,4 +462,26 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   models of `bData.pool` is a transport, and no level uses the class.
 - A record names its model in text (at +0x210 for this type). `city_level` in
   `tools/build_levels.py` writes `blockaderunnergold` there and adds the model's key and four
-  textures, taken from the space battle, to the level. Behaviour, path and hit points are unchanged.
+  textures, taken from the space battle, to the level. The class is unchanged.
+- Trial 46, `src/ds_campaign.c`: three of the five (715 to 717) fly, as a convoy, and come on with
+  their objective. `pk_first_strike` sets where they start on their path (+0xA8) and their speed
+  (+0xC0, 18 instead of 50); 400 hit points instead of 60.
+- The section table of a level is a tree: an entry whose 4th field is 128 is a folder, and its 5th
+  field is where its own table ends. `h16` is such a folder and holds `streamInfo`, the ground.
+  Trial 45 wrote it as a plain section, and the city lost its ground. `lv_build` in
+  `tools/lvbuild.py` takes `(name, bytes, n)` for a folder of n sections. The level's own textures
+  stay where they are, the new ones go to the end of the pool.
+
+## Cutscenes (trial 46)
+
+- The prototype has no mission cutscene. It has cameras for its trailer: `ds_cam1` to `ds_cam7` and
+  `dsmoviecamera` in `prototype01_lvl/04`, slow moves round a craft and fixed cameras it flies past.
+  The program also keeps cutscene commands of the engine, with a note "TODO: skipping all cutscenes".
+  The shots here are new and follow the trailer cameras' style.
+- `src/ds_campaign.c`, `cut_*`: 2.2 s after an objective is met, two shots of 3.6 s show the next
+  one; two of 4.2 s close the mission before the results. A phase without a `goal` has none.
+- `src/ds_fixes.c`: the hook on `sub_0003B380` gives the picture's camera its place (`ds_cut_camera`);
+  `pad_layout` deadens the pad, and START skips. The HUD flag is `0x9B494F`.
+- Meanwhile the player's craft is held in place and cannot be hit, and the mission clocks leave the
+  time out (`M.cut_total`). The cockpit's model (player craft + 0x6EC, then + 0xC4) is taken off.
+- `DS_CUT=0` turns them off, `DS_CUT=n` keeps those from phase n on, `DS_CUTLOG=1` logs the shots.

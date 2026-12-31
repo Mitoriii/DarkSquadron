@@ -198,9 +198,19 @@ static const ds_phase_t ph_first_strike[] = {
       "Sensor balloon destroyed. %d to go.", "All sensor balloons are down. The city is blind.", .goal = "Destroy the sensor balloons." },
     { K_TYPE_PLAYER, 124, 3, 0, 0, 0, "The Star Destroyer is moving in. Shoot down three of the X-wings going after it.",
       "X-wing destroyed. %d to go.", "The Star Destroyer is clear.", .goal = "Shoot down three X-wings." },
-    { K_TYPE_PLAYER, 127, 2, 0, 0, 240, "Freighters are running for orbit. Stop two of them.",
-      "Freighter destroyed. %d to go.", "No one leaves this city. Well done, Dark Squadron.",
-      "The freighters have escaped.", .goal = "Stop two freighters." },
+    { K_TYPE_PLAYER, 127, 3, 0, 0, 240, "Three Rebel corvettes are leaving the city. Stop the convoy.",
+      "Corvette destroyed. %d to go.", "No one leaves this city. Well done, Dark Squadron.",
+      "The corvettes have escaped.", .goal = "Stop the three corvettes." },
+};
+/* The convoy: three of the level's five freighters (tools/build_levels.py gives
+ * them the Blockade Runner's model), kept off the stage until their objective.
+ * They follow the level's own path round the city, a loop 4,314 units long:
+ * +0xA8 = where on it they start (0 to 1), +0xC0 = speed. The prototype
+ * spreads them all round it, at 50 units a second. */
+static const struct ds_stage st_first_strike[] = { { 715, 2, 0 }, { 716, 2, 0 }, { 717, 2, 0 }, { 718, -1, 0 }, { 719, -1, 0 } };
+static const struct ds_poke pk_first_strike[] = {
+    PF(715, 0xA8, 0.42f), PF(716, 0xA8, 0.355f), PF(717, 0xA8, 0.29f),
+    PF(715, 0xC0, 18.0f), PF(716, 0xC0, 18.0f), PF(717, 0xC0, 18.0f),
 };
 static const ds_phase_t ph_iron_patrol[] = {
     { K_REACH, 0, 0, 0, 0, 0, "Walker one, move up into the city. Watch the rooftops.", 0, 0, 0, 11510.0f, 5870.0f, 40.0f, .goal = "Reach the plaza." },
@@ -324,13 +334,13 @@ static const struct ds_edit ed_hammer_fall[] = {
 };
 static const struct ds_edit ed_first_strike[] = {
     { 70, -1, 1, 60, 1 },       /* Rebel, not neutral: the game only credits the player with enemies */
-    { 124, -1, 0, 30, 1 }, { 127, -1, 0, 60, 1 },
+    { 124, -1, 0, 30, 1 }, { 127, -1, 0, 400, 1 },
     { 68, 478, 1, 0 },          /* the guns on the balloons are Rebel */
 };
 
 static const ds_mission_t missions[] = {
     { "FIRST STRIKE",    "Blind the city and close the sky above it",       0, -1, "",              "First Strike",
-      ph_first_strike, 3, 240, 330, 480,  12, 10, 9,  2, ed_first_strike, 4 },
+      ph_first_strike, 3, 260, 360, 500,  12, 11, 10,  2, ed_first_strike, 4, pk_first_strike, 6, st_first_strike, 5 },
     { "HAMMER FALL",     "Silence the city's guns before the landing",      0, 12, "",              "Hammer Fall",
       ph_hammer_fall, 3,  270, 360, 540,  12, 11, 10,  2, ed_hammer_fall, 8 },
     { "IRON PATROL",     "Take the plaza and hold it",                      1, -1, "prototype01:2", "Iron Patrol",
@@ -363,6 +373,9 @@ static struct {
     unsigned kills;                             /* the player's score: a balloon's own guns, which go down with it, are not counted */
     unsigned char staged[64];                   /* stage entries already on */
     float t_hp;
+    float t_next;                               /* the objective is met: when the next one starts */
+    int cut, cut_shot, cut_shots, cut_old_hud;  /* a cutscene: 0 none, 1 an objective, 2 the end of the mission; the shot, from 0 */
+    float cut_t, cut_prev, cut_total;           /* seconds into the shot; `now` at the last frame; all cutscenes so far */
 } M = { -1 };
 
 static unsigned frame_no, end_frame = 0xFFFFFFFFu;     /* game frames; the one where the game last wanted to leave the level */
@@ -811,6 +824,7 @@ static uint32_t test_destroy(ds_ent_t *e, int n, uint32_t player, int type, int 
     return 0;
 }
 
+extern void xbox_PadOverride(int on, unsigned digital, const unsigned char *analog, int lx, int ly, int rx, int ry);
 static void test_tick(float now)
 {
     static ds_ent_t e[3000]; static float next_list; static int setup;
@@ -818,8 +832,9 @@ static void test_tick(float now)
     if (!setup) { setup = 1; test_setup(); }
     if (getenv("DS_TEST_PROBE")) { if (n < 0) n = ds_objects(e, 3000, &player); probe_tick(now, player); probe_bolts(now, e, n, player); }
     if (getenv("DS_TEST_SCAN")) { if (n < 0) n = ds_objects(e, 3000, &player); scan_tick(now, player); }
+    if (M.cut && getenv("DS_TEST_BOT")) { static const unsigned char none[8]; xbox_PadOverride(1, 0, none, 0, 0, 0, 0); }
     if (getenv("DS_TEST_PRESS")) { if (n < 0) n = ds_objects(e, 3000, &player); press_tick(now, player); }
-    if (getenv("DS_TEST_BOT")) { if (n < 0) n = ds_objects(e, 3000, &player); bot_tick(now, e, n, player); }
+    if (getenv("DS_TEST_BOT") && !M.cut) { if (n < 0) n = ds_objects(e, 3000, &player); bot_tick(now, e, n, player); }
     if (tobj > 0 && now >= next_list) {
         unsigned cnt[512] = {0}, inv[512] = {0}, nh = 0;
         next_list = now + tobj;
@@ -1301,6 +1316,7 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
 int ds_campaign_player_dmg(uint32_t attacker, int kind, int dmg)
 {
     const ds_mission_t *m = M.on == 1 && M.id >= 0 && M.id < N_MISSIONS ? &missions[M.id] : 0;
+    if (m && (M.cut || M.t_next > 0)) return 0;                 /* a cutscene, or the moment before it */
     if (!m || attacker < 0x10000) return dmg;
     if (m->team && (int)MEM32(attacker + 0xD0) == m->team && (kind == 1 || kind == 2 || kind == 3)) return 0;
     return dmg;
@@ -1500,6 +1516,175 @@ static void phase_begin(int k, float now)
     M.last_left = phase_left(p, now);
 }
 
+/* ---- cutscenes ---------------------------------------------------------------
+ * Shots of the level as it runs, on what the objective that begins is about,
+ * and on the player's craft when the mission is won. The prototype has none
+ * for its missions: only the cameras of a trailer, in the level this campaign
+ * calls Furball at Dusk (ds_cam1 to ds_cam7: slow moves around a craft, and
+ * fixed cameras it flies past). The same two kinds of shots are used here.
+ *
+ * The picture's camera is moved (ds_cut_camera, called from ds_fixes.c); the
+ * game's own stays behind the craft. Meanwhile the display is hidden, the pad
+ * is dead, the player's craft waits where it was and cannot be hurt, and the
+ * mission's clocks stand still. START skips it. DS_CUT=0: none; DS_CUT=<n>: from phase n on. */
+extern volatile int ds_cut_skip;                /* ds_fixes.c: START was pressed */
+#define HUD_OFF 0x9B494Fu                       /* the game's own switch */
+static struct { uint32_t obj, serial; int type, fixed; float at[3], f[3], r, base, side, eye[3]; } C;
+static uint32_t cut_used[8]; static int cut_nused;
+static float hold_pos[3]; static int held_on;
+volatile int ds_cut_active;
+
+static float cut_size(int type)                 /* about half as long as the thing is */
+{
+    switch (type) {
+    case 70: return 210; case 68: return 24; case 116: case 127: return 95; case 114: return 420; case -1: return MEM32(0x9EB8B4) == 16 || MEM32(0x9EB8B4) == 17 ? 34 : MEM32(0x9EB8B4) > 18 ? 9 : 14; default: return 14;
+    }
+}
+static void cut_aim(uint32_t obj, int type, uint32_t pl)
+{
+    int k; float dx, dz;
+    C.obj = obj; C.type = type; C.fixed = 0; C.r = cut_size(type);
+    for (k = 0; k < 3; k++) { C.at[k] = MEMF(obj + 0x88 + 4 * k); C.f[k] = MEMF(obj + 0x7C + 4 * k); }
+    if (type == 70 || type == 68 || type == 114) {             /* it does not move: seen from the player's side */
+        dx = MEMF(pl + 0x88) - C.at[0]; dz = MEMF(pl + 0x90) - C.at[2];
+        C.base = atan2f(dx, dz) + 0.35f * C.side;
+    } else C.base = atan2f(C.f[0], C.f[2]) + 0.6f * C.side;     /* from ahead, to one side */
+}
+/* In the cockpit view, and always in the gun port, the walls would go where the
+ * camera goes: the cockpit (class PLAYERcockpit, at player craft + 0x6EC) is
+ * an object like the others, and without a model it is not drawn. */
+static void cut_cockpit(int hide)
+{
+    static uint32_t walls, model; uint32_t pm = MEM32(0x9EB95C), P = pm > 0x10000 ? MEM32(pm + 0x1C) : 0, c = P > 0x10000 ? MEM32(P + 0x6EC) : 0;
+    if (hide && !walls && c > 0x10000 && MEM32(c) >= 0x500000u && MEM32(c) < 0x6C0000u && MEM32(c + 0xC4)) { walls = c; model = MEM32(c + 0xC4); MEM32(c + 0xC4) = 0; }
+    if (!hide && walls) { if (walls == c) MEM32(walls + 0xC4) = model; walls = 0; }
+}
+/* The next shot's subject. Returns 0 while there is none. */
+static int cut_pick(void)
+{
+    static ds_ent_t e[3000]; uint32_t pl = 0; int n = ds_objects(e, 3000, &pl), i, j, best = -1;
+    int types[16], nt = 0, serials[32], ns = 0, reach = 0, idle = 1; float px = 0, pz = 0, bd = 0;
+    if (!pl) return 0;
+    C.side = M.cut_shot & 1 ? -1.0f : 1.0f;
+    if (M.cut == 2) {
+        cut_aim(pl, -1, pl);
+        if (M.cut_shot & 1) {                   /* a fixed camera ahead, which the craft flies past */
+            int k; C.fixed = 1;
+            for (k = 0; k < 3; k++) C.eye[k] = C.at[k] + 330 * C.f[k];
+            C.eye[0] += 26 * C.f[2]; C.eye[2] -= 26 * C.f[0]; C.eye[1] += 9;
+        }
+        return 1;
+    }
+    phase_targets(types, &nt, serials, &ns, &px, &pz, &reach, &idle);
+    if (!M.cut_shot && (missions[M.id].ph[M.phase].kind == K_REACH || missions[M.id].ph[M.phase].kind == K_WAIT)) { cut_aim(pl, -1, pl); return 1; }
+    if (reach) {                                /* a place */
+        float g = ds_ground_under(px, pz);
+        const ds_phase_t *p = &missions[M.id].ph[M.phase];
+        if (g <= -5000) {                       /* a point in space shows nothing: the ship it is about, or the nearest Rebel fighters */
+            int want = p->follow ? p->follow : p->kind == K_REACH ? 12 : 0, near_ = -1;
+            for (i = 0; i < n; i++) {
+                float dx = MEMF(e[i].obj + 0x88) - MEMF(pl + 0x88), dz = MEMF(e[i].obj + 0x90) - MEMF(pl + 0x90), d = dx * dx + dz * dz;
+                if (want && (int)e[i].serial == want) { cut_aim(e[i].obj, 114, pl); if (want == 12) C.r = 800; return 1; }
+                if (e[i].type >= 122 && e[i].type <= 125 && e[i].handler && (near_ < 0 || d < bd)) { near_ = i; bd = d; }
+            }
+            if (near_ < 0) return 0;
+            cut_aim(e[near_].obj, e[near_].type, pl);
+            return 1;
+        }
+        C.obj = 0; C.type = 0; C.fixed = 0; C.r = 70; C.at[0] = px; C.at[2] = pz; C.at[1] = g > -5000 ? g + 12 : MEMF(pl + 0x8C);
+        C.base = atan2f(MEMF(pl + 0x88) - px, MEMF(pl + 0x90) - pz) + 0.4f * C.side;
+        if (g > -5000) C.at[1] += 18;
+        return 1;
+    }
+    for (i = 0; i < n; i++) {
+        int hit = 0; float dx, dy, dz, d; uint32_t o = e[i].obj;
+        if (o == pl || !e[i].handler || (int)MEM32(o + 0xD4) <= 0 || (MEM32(o + 0x13C) & 0x400000u)) continue;
+        for (j = 0; j < nt && !hit; j++) hit = e[i].type == types[j];
+        for (j = 0; j < ns && !hit; j++) hit = (int)e[i].serial == serials[j];
+        for (j = 0; j < cut_nused && hit; j++) if (cut_used[j] == o) hit = 0;
+        if (!hit) continue;
+        dx = MEMF(o + 0x88) - MEMF(pl + 0x88); dy = MEMF(o + 0x8C) - MEMF(pl + 0x8C); dz = MEMF(o + 0x90) - MEMF(pl + 0x90);
+        d = dx * dx + dy * dy + dz * dz;
+        if (best < 0 || d < bd) { best = i; bd = d; }
+    }
+    if (best < 0) return 0;
+    if (cut_nused < 8) cut_used[cut_nused++] = e[best].obj;
+    C.serial = e[best].serial;
+    cut_aim(e[best].obj, e[best].type, pl);
+    return 1;
+}
+#define SHOT_TIME (M.cut == 2 ? 4.2f : 3.6f)
+static int cut_ready;                           /* the shot has its subject */
+static void cut_begin(int kind, float now)
+{
+    static int on = -1; const ds_phase_t *p = &missions[M.id].ph[M.phase];
+    if (on < 0) { const char *e = getenv("DS_CUT"); on = e ? atoi(e) : 1; }
+    if (!on || (kind == 1 && (!p->goal || M.phase + 1 < on))) return;
+    M.cut = kind; M.cut_shot = 0; M.cut_t = 0; M.cut_prev = now; cut_ready = 0; cut_nused = 0; held_on = 0;
+    M.cut_shots = 2;
+    if (kind == 2 && (MEM32(0x9EB8B4) == 17 || MEM32(0x9EB8B4) > 18)) M.cut_shots = 1;      /* the gun port, the walker: they do not fly past */
+    ds_cut_skip = 0;
+    M.cut_old_hud = MEM8(HUD_OFF); MEM8(HUD_OFF) = 1;
+    ds_cut_active = 1;
+    cut_cockpit(1);
+    line(DS_LINE_CLOCK, "");
+    CLOG("cutscene %d begins at %.1f s, %d shot(s)", kind, now, M.cut_shots);
+}
+static void cut_end(float now)
+{
+    CLOG("cutscene %d ends at %.1f s%s", M.cut, now, ds_cut_skip ? " (skipped)" : "");
+    MEM8(HUD_OFF) = (uint8_t)M.cut_old_hud;
+    M.cut = 0; cut_ready = 0; ds_cut_active = 0;
+    cut_cockpit(0);
+}
+/* One frame of it. Returns 0 when it is over. */
+static int cut_tick(float now)
+{
+    float dt = now - M.cut_prev; uint32_t pl = ds_player_craft(); int k;
+    if (dt < 0 || dt > 0.5f) dt = 0;
+    M.cut_prev = now; M.cut_t += dt; M.cut_total += dt; M.t_phase += dt;
+    if (pl && M.cut == 1) {                     /* the craft waits */
+        if (!held_on) { held_on = 1; for (k = 0; k < 3; k++) hold_pos[k] = MEMF(pl + 0x88 + 4 * k); }
+        if (M.log && getenv("DS_CUTLOG")) fprintf(stderr, "[CUT] t %.2f craft moved %.2f %.2f %.2f\n", now, MEMF(pl + 0x88) - hold_pos[0], MEMF(pl + 0x8C) - hold_pos[1], MEMF(pl + 0x90) - hold_pos[2]);
+        for (k = 0; k < 3; k++) MEMF(pl + 0x88 + 4 * k) = hold_pos[k];
+    }
+    if (ds_cut_skip) { cut_end(now); return 0; }
+    if (!cut_ready) {
+        if (cut_pick()) { cut_ready = 1; M.cut_t = 0; CLOG("shot %d: type %d at %.0f %.0f %.0f", M.cut_shot + 1, C.type, C.at[0], C.at[1], C.at[2]); }
+        else if (M.cut_t > 1.0f) { cut_end(now); return 0; }
+        return 1;
+    }
+    if (M.cut_t >= SHOT_TIME) {
+        if (++M.cut_shot >= M.cut_shots) { cut_end(now); return 0; }
+        if (cut_pick()) { M.cut_t = 0; CLOG("shot %d: type %d at %.0f %.0f %.0f", M.cut_shot + 1, C.type, C.at[0], C.at[1], C.at[2]); }
+        else { cut_end(now); return 0; }        /* nothing else to show */
+    }
+    return 1;
+}
+/* Where the picture's camera is and what it looks at. 0 = the game's own. */
+int ds_cut_camera(float *eye, float *at)
+{
+    float a, d, h, u, g; int k;
+    if (!M.cut || !cut_ready) return 0;
+    if (C.obj && MEM32(C.obj) >= 0x500000u && MEM32(C.obj) < 0x6C0000u) {      /* still there: follow it */
+        float q[3], j = 0;
+        for (k = 0; k < 3; k++) { q[k] = MEMF(C.obj + 0x88 + 4 * k); j += fabsf(q[k] - C.at[k]); }
+        if (j < 120) memcpy(C.at, q, sizeof q); else C.obj = 0;
+    }
+    u = M.cut_t / SHOT_TIME; if (u > 1) u = 1;
+    memcpy(at, C.at, 3 * sizeof *at);
+    if (C.fixed) memcpy(eye, C.eye, sizeof C.eye);
+    else {
+        d = C.r * (C.type == 114 ? 1.9f : C.r > 60 ? 2.6f : 2.7f) * (1.15f - 0.25f * u);
+        h = d * (C.obj == 0 && C.type == 0 ? 0.16f : C.side > 0 ? 0.28f : 0.10f);
+        a = C.base + C.side * (0.45f * u - 0.1f);
+        eye[0] = at[0] + sinf(a) * d; eye[1] = at[1] + h; eye[2] = at[2] + cosf(a) * d;
+    }
+    g = ds_ground_under(eye[0], eye[2]) + (C.r > 60 ? 30 : 10);
+    if (eye[1] < g) eye[1] = g;
+    return 1;
+}
+
 static void clear_card(void) { int i; for (i = DS_LINE_TITLE; i <= DS_LINE_MEDAL; i++) line(i, ""); }
 
 static void results(int won, const char *why, float now)
@@ -1507,7 +1692,7 @@ static void results(int won, const char *why, float now)
     const ds_mission_t *m = &missions[M.id];
     uint32_t st = STATS(); char b[64]; int row = 0, medal = 0;
     unsigned shots = MEM32(st + 4) + MEM32(st + 8), hits = MEM32(st + 0x10), kills = M.kills, lost = MEM32(st + 0x24);
-    float t = MEMF(st + 0x28);
+    float t = MEMF(st + 0x28) - M.cut_total;
     static const char *const medals[4] = { "NO MEDAL", "BRONZE MEDAL", "SILVER MEDAL", "GOLD MEDAL" };
     static const unsigned char tint[4][3] = { {255, 255, 255}, {214, 140, 82}, {208, 214, 224}, {255, 208, 64} };
     clear_card();
@@ -1555,8 +1740,9 @@ static void frame(void)
         if (now < 1.0f) return;
         line(DS_LINE_TITLE, m->title); line(DS_LINE_SUB, m->brief);
         M.t_card = now + 7.0f;
-        M.state = S_RUN;
+        M.state = S_RUN; M.t_next = 0; M.cut = 0; M.cut_total = 0;
         phase_begin(0, now);
+        cut_begin(1, now);
         return;
     case S_WON:
     case S_LOST:
@@ -1576,6 +1762,19 @@ static void frame(void)
     stage_tick(m, now);
     radar_tick(now);
     tgt_test(now);
+    if (M.cut) {
+        int end = M.cut == 2;
+        if (!cut_tick(now) && end) results(1, "", now);
+        M.t_prev = now;
+        return;
+    }
+    if (M.t_next > 0) {                         /* an objective has just been met: a moment to see it */
+        if (now < M.t_next) return;
+        M.t_next = 0;
+        if (M.phase + 1 < m->nph) { phase_begin(M.phase + 1, now); cut_begin(1, now); }
+        else { cut_begin(2, now); if (!M.cut) results(1, "", now); }
+        return;
+    }
     if (m->player_hp > 0 && now >= M.t_hp) {    /* the craft's own hit points replaced, once per craft */
         static ds_ent_t e[3000]; uint32_t pl = 0;
         M.t_hp = now + 0.5f;
@@ -1633,15 +1832,17 @@ static void frame(void)
     M.last_left = left;
     if (left > 0) return;
     CLOG("phase %d done at %.1f s", M.phase + 1, now);
+    said_n = 0;                                 /* what was still waiting to be said is about this phase */
     MEM32(PROFILE + 4) = MEM32(PROFILE + 4) + 500;
     line(DS_LINE_CLOCK, "");
     if (M.phase + 1 < m->nph) {
         radio(p->done, now);
-        phase_begin(M.phase + 1, now);
+        if (m->ph[M.phase + 1].goal) M.t_next = now + 2.2f;
+        else phase_begin(M.phase + 1, now);
     } else {
         radio(p->done, now);
         MEM32(PROFILE + 4) = MEM32(PROFILE + 4) + 1000;
-        results(1, "", now);
+        M.t_next = now + 2.2f;
     }
 }
 

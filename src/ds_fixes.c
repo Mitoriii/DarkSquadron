@@ -1497,6 +1497,7 @@ void sub_002B0FE0(void)
     sub_002B0FE0_orig();
 }
 
+extern volatile int ds_cut_active;
 void sub_002B0D10(void)
 {
     uint32_t prof = g_ecx, pt; int i, vis;
@@ -1527,6 +1528,7 @@ void sub_002B0D10(void)
      * up (0x9ED571). The game slows to a stop over a few frames before the
      * menu opens, and the picture it stops on stays behind the menu: the lines
      * go at once, so that they are not in it. */
+    if (ds_cut_active) { if (pt > 0x10000) MEM8(pt + 1) = 0; vis = 1; }    /* a cutscene: the mission's lines, without "Prestige" */
     if (MEM8(0x9ED571) || MEM8(0x9ED572)) vis = 0;
     {   /* DS_HIDE_HUD=1: the game's own "no HUD" switch (sub_000C35A0 reads it), for clean pictures */
         static int hide = -1; if (hide < 0) hide = getenv("DS_HIDE_HUD") != 0;
@@ -2158,10 +2160,19 @@ static void pad_walker(uint8_t *r)
     if (!MEM8(0x9ECC35)) { walk_aim = rx; rx = 0; }             /* outside view: walker_aim */
     put16(r + 16, rx); put16(r + 18, ry);
 }
+extern volatile int ds_cut_active; volatile int ds_cut_skip;
 static void pad_layout(int pad, uint8_t *r)
 {
     uint8_t x, y;
     if (pad != 0) return;
+    {   /* a cutscene (ds_campaign.c): nothing reaches the game; START skips it, and is kept until it is released */
+        static int up, tail; int start = r[2] & 0x10;
+        if (ds_cut_active) {
+            if (!tail) { tail = 1; up = 0; }
+            if (!start) up = 1; else if (up) ds_cut_skip = 1;
+        } else if (tail && !start) tail = 0;
+        if (tail) { memset(r + 2, 0, 18); cam_rx = cam_ry = roll_held = brake_held = walk_back = 0; walk_aim = 1 << 20; return; }
+    }
     if (MEM32(0x9EB8B4) == ATST && !MEM8(0x9ED572)) pad_walker(r); else walk_back = 0;
     cam_rx = (int16_t)(r[16] | r[17] << 8); cam_ry = (int16_t)(r[18] | r[19] << 8);
     if (!craft_flies() || MEM8(0x9ED572)) return;               /* the pause menu: buttons as they are */
@@ -2258,7 +2269,29 @@ void sub_0003B380(void)
 {
     static float yaw, pitch; static unsigned long last;
     uint32_t ret = MEM32(g_esp), m = MEM32(g_esp + 4), ecx = g_ecx, edx = g_edx, body; int i, k;
-    if (ret == 0x21B273 && xbox_PadLayout && craft_flies()) {
+    if (ret == 0x21B273 && ds_cut_active) {
+        /* The camera's axes as the game has them: to the left or right in column 0, up in 1, and along the view in 2. */
+        extern int ds_cut_camera(float *eye, float *at);
+        float eye[3], at[3], z[3], x[3], y[3], l; static float zs, xs;
+        if (zs == 0 && (body = ds_player_craft()) != 0) {       /* which way columns 0 and 2 point: from the game's own picture of the craft */
+            float d = 0, c0[3], c1[3], c2[3];
+            for (k = 0; k < 3; k++) { c0[k] = MEMF(m + 16 * k); c1[k] = MEMF(m + 4 + 16 * k); c2[k] = MEMF(m + 8 + 16 * k); d += (MEMF(body + 0x88 + 4 * k) - MEMF(m + 12 + 16 * k)) * c2[k]; }
+            zs = d < 0 ? -1.0f : 1.0f;
+            xs = c0[0] * (c1[1] * c2[2] - c1[2] * c2[1]) + c0[1] * (c1[2] * c2[0] - c1[0] * c2[2]) + c0[2] * (c1[0] * c2[1] - c1[1] * c2[0]) < 0 ? -1.0f : 1.0f;
+            fprintf(stderr, "[DS] camera axes: view %g, hand %g\n", zs, xs);
+        }
+        if (zs != 0 && ds_cut_camera(eye, at)) {
+            for (l = 0, k = 0; k < 3; k++) { z[k] = (at[k] - eye[k]) * zs; l += z[k] * z[k]; }
+            l = sqrtf(l); if (l < 0.01f) l = 0.01f;
+            for (k = 0; k < 3; k++) z[k] /= l;
+            x[0] = z[2]; x[1] = 0; x[2] = -z[0];                /* up (0, 1, 0) x z */
+            l = sqrtf(x[0] * x[0] + x[2] * x[2]); if (l < 0.001f) { x[0] = 1; l = 1; }
+            x[0] /= l; x[2] /= l;
+            y[0] = z[1] * x[2] - z[2] * x[1]; y[1] = z[2] * x[0] - z[0] * x[2]; y[2] = z[0] * x[1] - z[1] * x[0];
+            for (k = 0; k < 3; k++) { MEMF(m + 16 * k) = x[k] * xs; MEMF(m + 4 + 16 * k) = y[k]; MEMF(m + 8 + 16 * k) = z[k]; MEMF(m + 12 + 16 * k) = eye[k]; }
+        }
+        g_ecx = ecx; g_edx = edx;
+    } else if (ret == 0x21B273 && xbox_PadLayout && craft_flies()) {
         unsigned long now = GetTickCount(); float dt = (now - last) * 0.001f, f, wx = cam_rx / 32767.0f, wy = cam_ry / 32767.0f;
         int cockpit = MEM8(0x9ECC35);
         if (dt > 0.1f) dt = 0.1f;
