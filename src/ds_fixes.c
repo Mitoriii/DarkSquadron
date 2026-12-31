@@ -2250,7 +2250,12 @@ static void turn(float *v, const float *k, float s, float c)
 
 /* The craft's settings (playerConfig.cpp; pointer at craft + 0x5BC): +0x14 top
  * speed, +0x18 cruise, +0x34 "slow down to cruise again", +0x4C roll speed,
- * +0x60 and +0x68 what the roll speed is multiplied by.
+ * +0x60 and +0x68 what the roll speed is multiplied by, +0x38 and +0x40 how
+ * fast it turns and pitches, degrees a second (times +0x64 when it is pushed),
+ * +0x58 and +0x5C seconds to full bank and full turn.
+ *  - The TIEs turn half as fast again and pitch a third faster than in the
+ *    prototype, whose values are Rebel Strike's to the digit, and lean and
+ *    start to turn in half the time: the player's wish.
  *  - The switch at +0x34 was off: one pull of the boost and the craft kept its
  *    top speed for good, so that the trigger seemed to do nothing afterwards.
  *  - Speeds are the prototype's, which are Rebel Strike's (docs/PORT_NOTES.md).
@@ -2282,11 +2287,11 @@ void sub_00261E80(void)
 {
     if (ds_feel && xbox_PadLayout) sub_00255510(); else sub_00261E80_orig();
 }
-#define ROLL_TIME 3.0f
+#define ROLL_TIME 1.35f
 #define CRUISE_BACK 50.0f
 static void craft_feel(void)
 {
-    static uint32_t cfg; static float top0, top1, roll0, roll1, idle0; static int on = -1;
+    static uint32_t cfg, turned; static float top0, top1, roll0, roll1, idle0; static int on = -1;
     uint32_t pm = MEM32(0x9EB95C), craft = pm > 0x10000 ? MEM32(pm + 0x18) : 0, c = craft > 0x10000 ? MEM32(craft + 0x5BC) : 0; float m;
     if (on < 0) { const char *e = getenv("DS_CRAFT_FEEL"); on = ds_feel = !e || atoi(e); }
     if (!on || c < 0x10000) return;
@@ -2296,6 +2301,16 @@ static void craft_feel(void)
         MEM8(c + 0x34) = 1; idle0 = MEMF(c + 0x18);
         if (MEMF(c + 0x28) < CRUISE_BACK) MEMF(c + 0x28) = CRUISE_BACK;
         fprintf(stderr, "[DS] craft settings: speed %.0f to %.0f, cruise %.0f, back to cruise at %.0f a second\n", MEMF(c + 0x10), top0, MEMF(c + 0x18), MEMF(c + 0x28));
+    }
+    if (MEM32(0x9EB8B4) >= 10 && MEM32(0x9EB8B4) <= 14 && (turned != c || MEMF(c + 0x38) < 50)) {       /* a TIE, not done yet */
+        float w = MEMF(c + 0x40) * 1.35f;
+        turned = c;
+        if (MEMF(c + 0x38) < 50) {
+            MEMF(c + 0x38) *= 1.55f; MEMF(c + 0x40) = w < 48 ? 48 : w;
+            if (MEMF(c + 0x58) > 0.8f) MEMF(c + 0x58) = 0.8f;
+            if (MEMF(c + 0x5C) > 0.8f) MEMF(c + 0x5C) = 0.8f;
+            fprintf(stderr, "[DS] craft settings: turn %.0f, pitch %.0f\n", MEMF(c + 0x38), MEMF(c + 0x40));
+        }
     }
     if (MEM32(0x9EB8B4) == SHUTTLE) shuttle_wings(craft);
     if (MEM32(0x9EB8B4) == SHUTTLE) MEMF(c + 0x18) = idle0 - (idle0 - MEMF(c + 0x10)) * brake_held / 255;

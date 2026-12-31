@@ -366,7 +366,11 @@ handled in `sub_00255510`; real speed at `MEM32(craft + 0x28) + 0xA0`.
 - byte `+0x34` makes a craft come back to cruise after a boost. It was off: one pull and the top
   speed stayed for good, so that the trigger seemed dead from then on.
 - return to cruise at 50 units a second each second or faster (the shuttle's own 15 took six seconds).
-- with a shoulder button held, a full roll takes 3 seconds (it took 5.7).
+- with a shoulder button held, a full roll takes about a second and a half (it took 5.7; 3 up to trial 49).
+- the TIEs (craft 10 to 14), trial 50: turn rate `+0x38` times 1.55 (40 to 62), pitch rate `+0x40` times
+  1.35, 48 at least, time to full bank `+0x58` and to full turn `+0x5C` 0.8 s instead of 1.5. Measured
+  in a full turn: 90 degrees a second instead of 58. Rebel Strike's program holds the prototype's numbers
+  for the TIE Fighter and the TIE Advanced (turn 40, pitch 45 and 30, roll 35 and 30, bank 65 and 60).
 - shuttle: the brake trigger folds the wings up, and in the prototype the craft then flies at top
   speed (`sub_00261E80`) with both triggers dead, for good. The trigger is kept from the game:
   `shuttle_wings` folds them up while it is held and puts them down on release, through the wing
@@ -493,8 +497,8 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   uses in this mission (+0x90 of a freighter's record = its path). A longer path is cut down to nine
   control points; its numbers' offset is read after its own count of knots (+0xB8 + 4 * (points - 2)).
   Writing a place into a freighter does nothing: the game works it out from the path every frame.
-- Trial 48: `hunters_tick()` gives the player one X-wing (two with the convoy) for 8 seconds of close
-  pursuit, then 10 seconds of peace; `ds_rolling()` (a roll held 0.7 s) shakes them off.
+- Trial 48: `hunters_tick()` gives the player one X-wing (two with the convoy) for a few seconds of close
+  pursuit, then leaves the player alone (trial 50: one at all times, 5 s, then 14 s); `ds_rolling()` (a roll held 0.45 s) shakes them off.
   `flight_tick()` flies 711 to 714 in two pairs during their cutscene; let alone they dive into the valley.
 
 ## The Imperial bridge (trial 49)
@@ -522,6 +526,10 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - DirectSound (all levels): its raised interrupt level (`sub_004922EC`, `sub_0049230E`) and its deferred
   routine (`sub_0049B98E`) now share the lock of the "lists busy" counter (`snd_take`, trial 40). With
   `DS_SOUND_HOLD=200`, six starts of First Strike: 1,000 to 2,000 collisions each, none too long, no freeze.
+
+- Trial 50: `START_AT` in `pk_first_strike` moves the player's start (record 1, type 10) and its wingmen's
+  leaders (705 to 708): place at +0x10, heading in degrees at +0x20 (0 = towards +z). The Star Destroyer is
+  record 702; it needs 30 seconds from its start to its station at 12800 776 8845.
 
 ## Music (trial 47)
 

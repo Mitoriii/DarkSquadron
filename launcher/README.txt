@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 49, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 50, 31 December 2026 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -50,6 +50,19 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 50
+- The TIEs turn half as fast again and pitch a third faster, and lean into a turn
+  in half the time. (Rebel Strike's own settings for the TIEs are the prototype's,
+  to the digit; these go beyond them. "set DS_CRAFT_FEEL=0" in Launch.bat brings
+  the prototype's handling back.)
+- Barrel roll: a full turn in about a second and a half instead of 3. In First
+  Strike half a second of it is enough to shake the X-wings off.
+- First Strike is much easier. Never more than one X-wing on your tail; it is slower
+  than you, turns wider, leaves after 5 seconds and does not come back for 14. Its
+  hits do less than half the damage, and walls, blasts and wrecks half.
+- First Strike starts outside the city, facing it, under the Star Destroyer as it
+  flies in.
 
 New in trial 49
 - START no longer opens a list: it opens the bridge of a Star Destroyer, with Darth

@@ -221,9 +221,9 @@ static const ds_phase_t ph_first_strike[] = {
  * round a path at 50 units a second and never fire. HUNTER gives them the
  * settings of the four that hunt the player in the sunset level (its records
  * 54, 55, 56 and 92), slower and wider in their turns: a TIE Fighter (79, 118,
- * 158) at full speed leaves them behind. */
-#define HUNTER(n) PU(n, 0x90, 0), PU(n, 0x94, 0), PF(n, 0xB4, 36.0f), PF(n, 0xB8, 46.0f), \
-    PF(n, 0xC0, 125.0f), PF(n, 0xC4, 75.0f), PF(n, 0xC8, 145.0f), PF(n, 0xCC, 50.0f), PF(n, 0xD4, 180.0f), \
+ * 158) leaves them behind and turns inside them. */
+#define HUNTER(n) PU(n, 0x90, 0), PU(n, 0x94, 0), PF(n, 0xB4, 30.0f), PF(n, 0xB8, 38.0f), \
+    PF(n, 0xC0, 116.0f), PF(n, 0xC4, 72.0f), PF(n, 0xC8, 134.0f), PF(n, 0xCC, 50.0f), PF(n, 0xD4, 180.0f), \
     PU(n, 0xE8, 4), PF(n, 0xEC, 0.1f), PF(n, 0xF0, 0.5f), PF(n, 0xF4, 7.0f), PF(n, 0xFC, 35.0f), PF(n, 0x100, 35.0f), PU(n, 0x144, 0x75), PU(n, 0x198, 1)
 #define CONVOY_LENGTH 4800.0f
 #define ESCORT_FIRST 736
@@ -233,7 +233,13 @@ static const struct ds_stage st_first_strike[] = {
     { 709, 0, 25 }, { 710, 0, 25 }, { 711, 1, 0 }, { 712, 1, 0 }, { 713, 1, 0 }, { 714, 1, 0 },
     { 736, 2, 0 }, { 737, 2, 0 }, { 738, 2, 0 }, { 739, 2, 0 }, { 740, 2, 0 }, { 741, 2, 0 },
 };
+/* The start: the player's place and those of the formation's leaders, moved out
+ * of the city's south side to where the Star Destroyer (702, which comes from
+ * 13240 1750 2420 and is over 13260 930 5600 when the first cutscene ends)
+ * has just passed overhead, the nose towards the city. */
+#define START_AT(n) PF(n, 0x10, 13750.0f), PF(n, 0x14, 170.0f), PF(n, 0x18, 3850.0f), PF(n, 0x20, -27.0f)
 static const struct ds_poke pk_first_strike[] = {
+    START_AT(1), START_AT(705), START_AT(706), START_AT(707), START_AT(708),
     PF(715, 0xA8, 470.0f / CONVOY_LENGTH), PF(716, 0xA8, 275.0f / CONVOY_LENGTH), PF(717, 0xA8, 40.0f / CONVOY_LENGTH),
     PU(716, 0x90, 720), PU(717, 0x90, 721),
     PF(715, 0xC0, 18.0f), PF(716, 0xC0, 16.5f), PF(717, 0xC0, 17.5f),
@@ -368,7 +374,7 @@ static const struct ds_edit ed_first_strike[] = {
 
 static const ds_mission_t missions[] = {
     { "FIRST STRIKE",    "Blind the city and close the sky above it",       0, -1, "",              "First Strike",
-      ph_first_strike, 3, 300, 400, 540,  15, 13, 11,  2, ed_first_strike, 4, pk_first_strike, sizeof pk_first_strike / sizeof pk_first_strike[0], st_first_strike, sizeof st_first_strike / sizeof st_first_strike[0], 0, 22 },
+      ph_first_strike, 3, 300, 400, 540,  15, 13, 11,  2, ed_first_strike, 4, pk_first_strike, sizeof pk_first_strike / sizeof pk_first_strike[0], st_first_strike, sizeof st_first_strike / sizeof st_first_strike[0], 0, 10 },
     { "HAMMER FALL",     "Silence the city's guns before the landing",      0, 12, "",              "Hammer Fall",
       ph_hammer_fall, 3,  270, 360, 540,  12, 11, 10,  2, ed_hammer_fall, 8 },
     { "IRON PATROL",     "Take the plaza and hold it",                      1, -1, "prototype01:2", "Iron Patrol",
@@ -1373,6 +1379,7 @@ int ds_campaign_player_dmg(uint32_t attacker, int kind, int dmg)
     if (m && (M.cut || M.t_next > 0)) return 0;                 /* a cutscene, or the moment before it */
     if (!m || attacker < 0x10000) return dmg;
     if (m->team && (int)MEM32(attacker + 0xD0) == m->team && (kind == 1 || kind == 2 || kind == 3)) return 0;
+    if (M.id == 0 && kind != 1 && dmg > 1) dmg = (dmg + 1) / 2;          /* First Strike forgives: walls, blasts and wrecks hurt half as much */
     if (m->xwing_pct && kind == 1 && ds_object_type(attacker, 0) == 124) { dmg = dmg * m->xwing_pct / 100; if (dmg < 1) dmg = 1; }
     return dmg;
 }
@@ -1912,17 +1919,17 @@ static void escort_tick(float now)
 /* Left to themselves the X-wings go for whatever Imperial thing is nearest:
  * the wingmen's reference point, the turbolasers on the ground, seldom the
  * player. The object holds the id of what it flies at (+0x1CC) and of what it
- * fires at (+0x3A0). In First Strike they go for the player, one at a time,
- * two when the convoy leaves: the nearest ones, for HUNT_TIME seconds of close pursuit, then
- * they leave the player REST_TIME seconds of peace. A roll held for most of a
+ * fires at (+0x3A0). In First Strike they go for the player, one at a time:
+ * the nearest one, for HUNT_TIME seconds of close pursuit, then
+ * they leave the player REST_TIME seconds of peace. A roll held for half a
  * second shakes them off at once. The others are sent after the wingmen, up
  * in the air where the fight is. */
-#define HUNT_TIME 8.0f
-#define REST_TIME 10.0f
+#define HUNT_TIME 5.0f
+#define REST_TIME 14.0f
 extern int ds_rolling(void);                    /* ds_fixes.c */
 static void hunters_tick(float now)
 {
-    static ds_ent_t e[3000]; static uint32_t on[3]; static float next; uint32_t pl = 0; int i, j, k, n, w, most = M.phase == 2 ? 2 : 1; static float busy, rest, roll, prev; float dt = now - prev, d, bd[3] = {1e30f, 1e30f, 1e30f};
+    static ds_ent_t e[3000]; static uint32_t on[3]; static float next; uint32_t pl = 0; int i, j, k, n, w, most = 1; static float busy, rest, roll, prev; float dt = now - prev, d, bd[3] = {1e30f, 1e30f, 1e30f};
     if (M.id != 0 || M.cut || getenv("DS_NO_HUNT")) return;
     prev = now; if (dt < 0 || dt > 0.5f) dt = 0;
     roll = ds_rolling() ? roll + dt : 0;
@@ -1933,7 +1940,7 @@ static void hunters_tick(float now)
             for (j = 0; j < 3; j++) q += (MEMF(on[0] + 0x88 + 4 * j) - MEMF(p + 0x88 + 4 * j)) * (MEMF(on[0] + 0x88 + 4 * j) - MEMF(p + 0x88 + 4 * j));
             if (q < 420.0f * 420.0f) busy += dt;
         }
-        if (busy > HUNT_TIME || (roll > 0.7f && on[0])) { CLOG("X-wings: %s at %.1f s", busy > HUNT_TIME ? "they leave the player" : "shaken off by the roll", now); busy = 0; rest = REST_TIME; next = 0; }
+        if (busy > HUNT_TIME || (roll > 0.45f && on[0])) { CLOG("X-wings: %s at %.1f s", busy > HUNT_TIME ? "they leave the player" : "shaken off by the roll", now); busy = 0; rest = REST_TIME; next = 0; }
     }
     if (rest > 0) most = 0;
     if (now >= next || next - now > 1) {
