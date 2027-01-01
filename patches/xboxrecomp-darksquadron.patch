@@ -763,10 +763,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..95c1f0d
+index 0000000..e36674c
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2900 @@
+@@ -0,0 +1,2924 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -1997,6 +1997,25 @@ index 0000000..95c1f0d
 +              && c[35] == 0.0f && c[39] == 0.0f && c[47] == 0.0f;
 +}
 +
++/* The chip places a vertex to a sixteenth of a pixel, and cuts off the rest;
++ * Direct3D adds 0.53125 to everything, so that a picture that begins at 0
++ * covers the centre of its first pixel. To the last bit it does not: every
++ * full picture lost its first row and column. In the cubes of light of the
++ * houses, drawn anew all the time, those were black edges, and every stone
++ * of a wall that looked that way was a black speck. */
++#define NVGL_SNAP "const float SNAP = 0.04;\n"
++
++/* Ground Assault's walls are drawn three times into the picture itself: the
++ * light, the relief (00461), the stone (00421, 00061). The same last bit: on a
++ * wall right in front of the camera the black of an earlier pass showed
++ * through as hatching. Not for passes into the lighting buffer (they write
++ * alpha too): First Strike's ground is drawn after those, at the same depth,
++ * and lost to them. */
++static int nvgl_wall_pass(uint32_t stage_program)
++{
++    if (s_gpu.color_mask & 0x01000000u) return 0;
++    return stage_program == 0x00461u ? 1 : stage_program == 0x00421u || stage_program == 0x00061u ? 2 : 0;
++}
 +static float nvgl_second_pass_bias(void)
 +{
 +    static float v = -1.0f;
@@ -2008,12 +2027,13 @@ index 0000000..95c1f0d
 +    "attribute vec4 aPos, aD0, aD1, aT0, aT1, aT2, aT3;\n"
 +    "attribute float aFog;\n"
 +    "uniform vec4 uVp;\n"
++    NVGL_SNAP
 +    "varying vec4 vD0, vD1, vT0, vT1, vT2, vT3;\n"
 +    "varying float vFog;\n"
 +    "invariant gl_Position;\n"
 +    "void main() {\n"
 +    "  float w = aPos.w;\n"
-+    "  gl_Position = vec4((aPos.x * uVp.x - 1.0) * w, (aPos.y * uVp.y - 1.0) * w,\n"
++    "  gl_Position = vec4(((aPos.x - SNAP) * uVp.x - 1.0) * w, ((aPos.y - SNAP) * uVp.y - 1.0) * w,\n"
 +    "                     (aPos.z * uVp.z - uVp.w) * w, w);\n"
 +    "  vD0 = aD0; vD1 = aD1; vFog = aFog;\n"
 +    "  vT0 = aT0; vT1 = aT1; vT2 = aT2; vT3 = aT3;\n"
@@ -2360,7 +2380,7 @@ index 0000000..95c1f0d
 + * builds them all before the first picture. Without it the first explosion
 + * of a level builds twenty programs in one frame, a visible stop. The file
 + * is a list of records: what, size, content. */
-+#define NVGL_CACHE_MAGIC (0x31435344u ^ (uint32_t)sizeof(NvglKey))
++#define NVGL_CACHE_MAGIC (0x32435344u ^ (uint32_t)sizeof(NvglKey))
 +static FILE *s_cache;                       /* open for adding; NULL: off, or loading */
 +static void nvgl_cache_put(uint32_t what, const void *a, uint32_t na, const void *b, uint32_t nb)
 +{
@@ -2710,7 +2730,10 @@ index 0000000..95c1f0d
 +    } else if (nvgl_second_pass_bias() != 0.0f && s_gpu.depth_test && s_gpu.depth_func == 0x203 && s_gpu.rc.stage_program == 0x01081u) {
 +        cg_Enable(GL_POLYGON_OFFSET_FILL);
 +        cg_PolygonOffset(-1.0f, -nvgl_second_pass_bias());
-+} else {
++    } else if (nvgl_second_pass_bias() != 0.0f && s_gpu.depth_test && s_gpu.depth_func == 0x203 && nvgl_wall_pass(s_gpu.rc.stage_program)) {
++        cg_Enable(GL_POLYGON_OFFSET_FILL);
++        cg_PolygonOffset(0.0f, -nvgl_second_pass_bias() * (float)nvgl_wall_pass(s_gpu.rc.stage_program));
++    } else {
 +        cg_Disable(GL_POLYGON_OFFSET_FILL);
 +    }
 +    if (s_gpu.blend_enable && !(s_gpu.blend_sfactor == 1 && s_gpu.blend_dfactor == 0)) {
@@ -2939,6 +2962,7 @@ index 0000000..95c1f0d
 + * batches with no position array stay on the CPU. */
 +static const char *const s_nvgl_vsh_tail =
 +    "uniform vec4 uVp, uXf, uFogP;\n"
++    NVGL_SNAP
 +    "varying vec4 vD0, vD1, vT0, vT1, vT2, vT3;\n"
 +    "varying float vFog;\n"
 +    "invariant gl_Position;\n"
@@ -2948,7 +2972,7 @@ index 0000000..95c1f0d
 +    "  float w = p.w;\n"
 +    "  if (w == 0.0 || w > 1.0e37) w = 1.0;\n"
 +    "  p.xy *= uXf.xy;\n"
-+    "  gl_Position = vec4((p.x * uVp.x - 1.0) * w, (p.y * uVp.y - 1.0) * w,\n"
++    "  gl_Position = vec4(((p.x - SNAP) * uVp.x - 1.0) * w, ((p.y - SNAP) * uVp.y - 1.0) * w,\n"
 +    "                     (p.z * uVp.z - uVp.w) * w, w);\n"
 +    "  gl_ClipVertex = vec4(0.0, 0.0, (p.z - uXf.z) * w, 1.0);\n"
 +    "  vD0 = clamp(O3, 0.0, 1.0); vD1 = clamp(O4, 0.0, 1.0);\n"

@@ -654,3 +654,28 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
 - Meanwhile the player's craft is held in place and cannot be hit, and the mission clocks leave the
   time out (`M.cut_total`). The cockpit's model (player craft + 0x6EC, then + 0xC4) is taken off.
 - `DS_CUT=0` turns them off, `DS_CUT=n` keeps those from phase n on, `DS_CUTLOG=1` logs the shots.
+
+## Ground, light and walker fixes (trial 62)
+
+- House heights (`sub_0002F1B0`): the ground's height under each house is remembered by place. The land is
+  coarse or missing far from the camera, and Ground Assault's opening scene starts some 13,000 units away: what
+  was remembered then left houses in the air. The height is asked for again every 30 frames until it was taken
+  from less than 250 units, or 0.8 times the last distance.
+- Black specks on sunlit walls: each house's light is a small cube map (64 x 64) that the game draws itself, one
+  quad a face, from 0.53 to 64.53. The NV2A cuts positions to 1/16 of a pixel, OpenGL does not: the first row and
+  the first column stayed black on every face. Both vertex shaders now move positions 0.04 of a pixel back
+  (`NVGL_SNAP`). The shader cache holds GLSL text, so its magic number changed: old files are written again.
+- Black hatching on walls right in front of the camera: Ground Assault draws a wall three times into the picture
+  (light, relief, stone), each pass with its own vertex program and "less or equal". The last bit of the depth
+  differs between them. The relief (stages 0x00461) is now drawn 4 depth steps nearer, the stone (0x00421, 0x00061)
+  8 (`nvgl_wall_pass`; `RECOMP_GL_PASS2_BIAS`). Not in passes into the lighting buffer: First Strike's ground comes
+  after those at the same depth, and black tiles appeared in the desert.
+- Not solved: First Strike's balloons show hatching from some angles. The model has two layers of cloth (strips of
+  13 and 26 vertices) in the same place; depth steps do not help.
+- The walker's head (`sub_0027D390`): the guns are aimed through the picture's camera, and the head follows the
+  guns. In a cutscene the head turned with the cutscene's camera; the function now gets the last camera of the game
+  itself. `walk_spot()` brings the legs under the head at the same time.
+- The walker's cockpit view: craft + 0x980 is 0x0B there and 3 outside. 0x9ECC35 is for the fighters only and stays
+  0 in the walker: the stick's sideways part was thrown away (`walker_cockpit()`, `COCKPIT_TURN`).
+- Tests: `DS_TEST_PAD="from,to,lx,ly,rx,ry,left,right,buttons;..."` plays a gamepad (seconds, -1 to 1; button 128 is
+  the cockpit view), `DS_PADLOG=1` writes the head's and the legs' directions.

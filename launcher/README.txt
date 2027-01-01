@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 61, 1 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 62, 1 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -50,6 +50,18 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 62
+- Ground Assault: the houses stand on the ground again, also when the mission starts
+  with its opening scene.
+- The boxes that bring the AT-STs come down to the ground and open. They hung in the
+  air as soon as the opening scene was over.
+- Cutscenes: the AT-ST looks straight ahead of its legs. Its head followed the
+  cutscene's camera.
+- AT-ST cockpit: the stick turns the view to the left and to the right again.
+- No more black specks and black hatching on walls.
+- The cutscene that shows the north square is filmed from above the roofs; the camera
+  went through a house.
 
 New in trial 61
 - Ground Assault has a new route through narrow, winding streets: 69 houses were added

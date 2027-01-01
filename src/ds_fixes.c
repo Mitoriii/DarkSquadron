@@ -936,6 +936,7 @@ static void ds_hlog(const char *name, void (*orig)(void))
     }
 }
 extern void sub_0002EC20(void);
+extern float ds_eye[3]; extern unsigned ds_eye_frame;
 /* Terrain height at (x, z), from the game's own landscape collision. */
 static float ds_ground_height(float x, float z)
 {
@@ -1038,20 +1039,26 @@ void sub_0002F1B0(void)
     y = MEMF(obj + 0x110);
     sub_0002F1B0_orig();
     h = (float)g_fp_stack[g_fp_top & 7];
-    if (on && MEM32(0x9A8F04)) {
-        /* Placed objects do not move: one set of ground queries per object.
+    if (on && MEM32(0x9A8F04) && y > -236.517f && y < -100.0f) {      /* only what stands on the plane of the buildings */
+        /* Placed objects do not move: one set of ground queries per object, asked
+         * again as the camera comes nearer, because the land far from it is a coarse one
+         * (a mission that opens on a cutscene elsewhere first sees all its houses so).
          * The lowest of the centre and four points around it, so that a
          * building on a slope is dug in instead of left hanging. */
-        static struct { uint32_t obj; float x, z, g; } memo[4096];
-        unsigned k = (obj >> 4) & 4095;
-        if (memo[k].obj != obj || memo[k].x != x || memo[k].z != z) {
+        static struct { float x, z, g, far_; unsigned frame; } memo[4096];      /* by place: several houses can share an object */
+        uint32_t a[2]; unsigned k, same; float away = hypotf(x - ds_eye[0], z - ds_eye[2]);
+        memcpy(a, &MEM32(sp + 4), 8); k = (a[0] * 2654435761u ^ a[1] * 2246822519u) >> 20;
+        same = memo[k].x == x && memo[k].z == z;
+        if (!same || (ds_eye_frame - memo[k].frame > 30 && (away < 250 || away < 0.8f * memo[k].far_))) {
             static const float off[5][2] = { {0, 0}, {20, 0}, {-20, 0}, {0, 20}, {0, -20} };
             unsigned q; float lo = 1e30f;
             for (q = 0; q < 5; q++) {
                 float t = ds_ground_height(x + off[q][0], z + off[q][1]);
                 if (t < lo) lo = t;
             }
-            memo[k].obj = obj; memo[k].x = x; memo[k].z = z; memo[k].g = lo;
+            memo[k].x = x; memo[k].z = z; 
+            memo[k].frame = ds_eye_frame - (same ? 0 : k % 30);       /* not all in the same frame */
+            memo[k].g = lo; memo[k].far_ = away;
         }
         g = memo[k].g;
         drop = g - (-236.517f);
@@ -2337,11 +2344,16 @@ static float walk_twist(void)                   /* how far the head is from the 
     if (x * x + z * z < 0.1f || lx * lx + lz * lz < 0.1f) return 0;
     return atan2f(lz * x - lx * z, lx * x + lz * z);
 }
+extern volatile int ds_cut_active;
 static void walk_spot(void)                     /* once a frame, before the game moves the walker */
 {
     static float yaw, px, pz; static int on; static unsigned long last; unsigned long now = GetTickCount();
     uint32_t b = ds_player_craft(); float dt = (now - last) * 0.001f, y, d, c, s, dx, dz; int i;
     last = now;
+    if (b > 0x10000 && ds_cut_active && fabsf(d = walk_twist()) > 0.02f) {      /* a cutscene shows the walker from outside: looking where it stands */
+        c = cosf(d); s = sinf(d);
+        for (i = 0; i < 3; i++) { uint32_t r = b + 0x64 + 12 * i; float x = MEMF(r), z = MEMF(r + 8); MEMF(r) = x * c + z * s; MEMF(r + 8) = z * c - x * s; }
+    }
     if (b < 0x10000 || !walk_turn) { on = 0; return; }
     y = atan2f(MEMF(b + 0x7C), MEMF(b + 0x84));
     if (!on || dt > 0.2f) { on = 1; yaw = y; px = MEMF(b + 0x88); pz = MEMF(b + 0x90); return; }
@@ -2357,6 +2369,13 @@ static void walk_spot(void)                     /* once a frame, before the game
     if (dx * dx + dz * dz > 25) { px -= dx; pz -= dz; return; }      /* put somewhere else */
     MEMF(b + 0x88) = px; MEMF(b + 0x90) = pz;
 }
+/* The walker's cockpit view: 0x9ECC35 is the fighters' and stays 0. Its state (craft + 0x980) is 11 there, 3 outside. */
+static int walker_cockpit(void)
+{
+    uint32_t pm = MEM32(0x9EB95C), c = pm > 0x10000 ? MEM32(pm + 0x18) : 0;
+    return c > 0x10000 && (MEM32(c + 0x980) & 8) != 0;
+}
+#define COCKPIT_TURN 90         /* of the stick: the cockpit turned at 105 degrees a second, the outside view at 65 */
 static void pad_walker(uint8_t *r)
 {
     int lx = (int16_t)(r[12] | r[13] << 8), ly = (int16_t)(r[14] | r[15] << 8), rx = (int16_t)(r[16] | r[17] << 8), ry = (int16_t)(r[18] | r[19] << 8), w;
@@ -2376,14 +2395,37 @@ static void pad_walker(uint8_t *r)
     if (walk_back != back && walk_mag > 0.05f) { walk_back = back; w = 0; }     /* comes to a stop before going the other way */
     r[10] = r[11] = 0;
     put16(r + 12, 0); put16(r + 14, w);
-    if (!MEM8(0x9ECC35)) { walk_aim = rx; rx = 0; }             /* outside view: walker_aim */
+    if (!walker_cockpit()) { walk_aim = rx; rx = 0; }           /* outside view: walker_aim */
+    else rx = rx * COCKPIT_TURN / 100;
     put16(r + 16, rx); put16(r + 18, ry);
 }
 extern volatile int ds_cut_active; volatile int ds_cut_skip;
+/* DS_TEST_PAD="from,to,lx,ly,rx,ry,left,right,buttons;...": sticks (-1 to 1), triggers (0 to 1) and digital
+ * buttons (128 = right stick click) held between two moments, in seconds from the start of play. DS_PADLOG=1 logs
+ * the walker's head and legs. */
+static void test_pad(uint8_t *r)
+{
+    static const char *e; static int asked, lg, n; static unsigned long t0, said; float v[9], t; const char *q; int i;
+    if (!asked) { asked = 1; e = getenv("DS_TEST_PAD"); lg = getenv("DS_PADLOG") != NULL; }
+    if (!e || ds_cut_active || !ds_player_craft()) return;
+    if (!t0) t0 = GetTickCount();
+    t = (GetTickCount() - t0) * 0.001f;
+    for (q = e; q; q = strchr(q, ';'), q = q ? q + 1 : 0)
+        if (sscanf(q, "%f,%f,%f,%f,%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7, v + 8) == 9 && t >= v[0] && t < v[1]) {
+            for (i = 0; i < 4; i++) put16(r + 12 + 2 * i, (int)(v[2 + i] * 32767));
+            r[10] = (uint8_t)(v[6] * 255); r[11] = (uint8_t)(v[7] * 255); r[2] |= (uint8_t)v[8];
+        }
+    if (lg && GetTickCount() - said > 500) {
+        uint32_t b = ds_player_craft(), pm = MEM32(0x9EB95C), c = pm > 0x10000 ? MEM32(pm + 0x18) : 0; said = GetTickCount(); n++;
+        fprintf(stderr, "[PAD] %.1f s: cockpit %X, head %.0f, legs %.0f, reticle %.2f %.2f, at %.1f %.1f\n", t, c > 0x10000 ? MEM32(c + 0x980) : 0, 57.3f * atan2f(MEMF(b + 0x8BC), MEMF(b + 0x8C4)),
+                57.3f * atan2f(MEMF(b + 0x7C), MEMF(b + 0x84)), c > 0x10000 ? MEMF(c + 0xB70) : 0, c > 0x10000 ? MEMF(c + 0xB74) : 0, MEMF(b + 0x88), MEMF(b + 0x90));
+    }
+}
 static void pad_layout(int pad, uint8_t *r)
 {
     uint8_t x, y;
     if (pad != 0) return;
+    test_pad(r);
     {   /* a cutscene (ds_campaign.c): nothing reaches the game; START skips it, and is kept until it is released */
         static int up, tail; int start = r[2] & 0x10;
         if (ds_cut_active) {
@@ -2507,11 +2549,12 @@ static void craft_feel(void)
     MEMF(c + 0x4C) = roll1;
 }
 extern void sub_0003B380_orig(void);
-float ds_eye[3]; unsigned ds_eye_frame;         /* where the camera is, and how many pictures it has made */
+float ds_eye[3]; unsigned ds_eye_frame; static uint32_t ds_view;         /* where the camera is, and how many pictures it has made */
 void sub_0003B380(void)
 {
     static float yaw, pitch; static unsigned long last;
     uint32_t ret = MEM32(g_esp), m = MEM32(g_esp + 4), ecx = g_ecx, edx = g_edx, body; int i, k;
+    if (ret == 0x21B273) { extern void ds_camera_frame(void); ds_camera_frame(); g_ecx = ecx; g_edx = edx; }
     if (ret == 0x21B273 && ds_cut_active) {
         /* The camera's axes as the game has them: to the left or right in column 0, up in 1, and along the view in 2. */
         extern int ds_cut_camera(float *eye, float *at);
@@ -2561,7 +2604,7 @@ void sub_0003B380(void)
         }
         g_ecx = ecx; g_edx = edx;
     }
-    if (ret == 0x21B273) { for (k = 0; k < 3; k++) ds_eye[k] = MEMF(m + 12 + 16 * k); ds_eye_frame++; }
+    if (ret == 0x21B273) { for (k = 0; k < 3; k++) ds_eye[k] = MEMF(m + 12 + 16 * k); ds_eye_frame++; ds_view = ecx; }
     sub_0003B380_orig();
 }
 
@@ -2585,6 +2628,24 @@ static void walker_aim(uint32_t craft)
     a = a > 0.2f ? (a - 0.2f) / 0.8f : a < -0.2f ? (a + 0.2f) / 0.8f : 0;
     f = dt * 6; if (f > 1) f = 1;
     MEMF(craft + 0xB70) = x + (a * AIM_SIDE - x) * f;
+}
+/* Where the player's guns point, and the walker's head with them. The prototype
+ * takes it from the picture's camera: in a cutscene, where the picture is taken
+ * from somewhere else, the head turned to look the way the camera did. There
+ * the aim gets the last camera of the game itself back while it is worked out. */
+extern void sub_0027D390_orig(void);
+void sub_0027D390(void)
+{
+    static uint8_t game[0x300], cut[0x300]; static uint32_t of;
+    uint32_t craft = g_ecx, view = MEM32(0x9EB95C), ps;
+    ps = view > 0x10000 ? MEM32(view + 0x18) : 0;
+    view = ps > 0x10000 && ps == craft ? ds_view : 0;
+    if (view > 0x10000 && !ds_cut_active) { memcpy(game, XBOX_PTR(view), sizeof game); of = view; }
+    if (view > 0x10000 && ds_cut_active && of == view) {
+        memcpy(cut, XBOX_PTR(view), sizeof cut); memcpy(XBOX_PTR(view), game, sizeof game);
+        sub_0027D390_orig();
+        memcpy(XBOX_PTR(view), cut, sizeof cut);
+    } else sub_0027D390_orig();
 }
 static void walk_dump(void);
 extern void sub_0022FE80_orig(void);

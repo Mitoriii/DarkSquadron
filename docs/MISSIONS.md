@@ -114,7 +114,7 @@ one. Ground Assault: 1 January 2027, trial 61.
 | Mission | Result |
 |---|---|
 | First Strike | complete in 1:36, 9 enemies, no craft lost, bronze |
-| Ground Assault | 6:23, 39 enemies, no walker lost, silver (trial 61; the medals ask for 390, 500 and 640 s). Two earlier runs took 5:30 and 6:14 and lost one |
+| Ground Assault | with its opening scene: 7:01, 36 enemies, one walker lost, silver (trial 62). Before that: 6:23, 39 enemies, no walker lost, silver (trial 61; the medals ask for 390, 500 and 640 s). Two earlier runs took 5:30 and 6:14 and lost one |
 | Furball at Dusk | complete in 4:43, 12 enemies, no craft lost, silver: six X-wings in 2:24, six more in 2:20 with the aces behind (played on the executable `Install.bat` built under Wine). 3:11 and 3:26 for the first six in two other runs, which were cut short in the second phase |
 | Night Hunt | the end checked with `DS_TEST_KILL`. On an earlier build the pilot shot down 3 in 5 minutes and failed on the time limit |
 | Gunner's Chair | complete in 3:14, 12 enemies, one craft lost, silver; 2:55 and bronze in another run |
@@ -178,6 +178,11 @@ straight up the street shows between the houses. The stormtroopers (type 146) ke
 `infantry_tick()` moves up the street a little ahead of the player. The areas are not in the table of records: a soldier
 points to his. A record with +0x150 at 0 leaves its soldier at height 0, and one with no hit points
 (+0x80) makes a squad of one.
+
+The boxes (`drop_boxes()`) are moved before every picture (`ds_camera_frame()`). Until trial 61 that was done only while
+a cutscene had the camera, so those of the two later landings hung in the air. `DS_TEST_AT="x,z,k"` puts the walker
+there after the opening and lets transport k (3 or 4) come 4 s later. Always test the whole mission with its
+opening scene (no `DS_CUT=0`): both the houses and the boxes went wrong only after it.
 
 Speed. The added houses cost about a tenth of the frame rate, so `house_hidden()` leaves out every house that stands wholly
 behind a single nearer one: from the street, some 600 of 704. `DS_DRAW_HIDDEN=1` draws them all. The fighters above

@@ -1334,6 +1334,9 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
         if (!e[i].handler || o == player || (int)MEM32(o + 0xD4) <= 0 || (MEM32(o + 0x13C) & 0x400000u)) continue;
         for (k = 0; k < nt && !want; k++) want = e[i].type == types[k];
         for (k = 0; k < ns && !want; k++) want = e[i].serial == (uint32_t)serials[k];
+        if (!want && M.id == 1 && e[i].serial >= G_GUN && e[i].serial < G_FLAK) {       /* a gun in its way: nobody walks past one */
+            float gx = MEMF(o + 0x88) - p[0], gz = MEMF(o + 0x90) - p[2]; want = gx * gx + gz * gz < 130 * 130;
+        }
         if (!want) continue;
         cand++;
         for (k = 0; k < 64; k++) { if (tr[k].obj == o) { s = k; break; } if (s < 0 && (tr[k].obj == 0 || now - tr[k].t > 2)) s = k; }
@@ -1884,10 +1887,10 @@ static int cut_tick(float now)
 }
 /* Where the picture's camera is and what it looks at. 0 = the game's own. */
 static void landing_camera(float *eye, float *at), drop_boxes(void);
+void ds_camera_frame(void) { drop_boxes(); }    /* before every picture, cutscene or not */
 int ds_cut_camera(float *eye, float *at)
 {
     float a, d, h, u, g; int k;
-    drop_boxes();
     {   /* DS_TEST_CAM="x,y,z,ax,ay,az", or "sNNN,dx,dy,dz": looking at level object NNN from there */
         static const char *c; static int asked; float v[6]; int s;
         if (!asked) { asked = 1; c = getenv("DS_TEST_CAM"); }
@@ -1918,7 +1921,7 @@ int ds_cut_camera(float *eye, float *at)
     if (C.fixed) memcpy(eye, C.eye, sizeof C.eye);
     else {
         d = C.r * (C.type == 114 ? 1.9f : C.r > 60 ? 2.6f : 2.7f) * (1.15f - 0.25f * u);
-        h = d * (C.obj == 0 && C.type == 0 ? 0.16f : M.id == 0 && C.type == CONVOY ? (C.side > 0 ? 0.20f : -0.05f) : C.side > 0 ? 0.28f : 0.10f);
+        h = d * (C.obj == 0 && C.type == 0 ? (M.id == 1 ? 0.62f /* over the roofs */ : 0.16f) : M.id == 0 && C.type == CONVOY ? (C.side > 0 ? 0.20f : -0.05f) : C.side > 0 ? 0.28f : 0.10f);
         a = C.base + C.side * (0.45f * u - 0.1f);
         eye[0] = at[0] + sinf(a) * d; eye[1] = at[1] + h; eye[2] = at[2] + cosf(a) * d;
     }
@@ -2079,6 +2082,9 @@ static void drop_boxes(void)                    /* called after the game has mov
         if (!d->box || !d->let || !d->on) continue;
         b = ds_call(sub_000B2710, d->box, 0, 0, 0);
         if (b < 0x10000 || MEM32(b) != 0x57E234) continue;
+        if (!i && (!LANDING || (M.cut_shot && M.cut_t > 12.9f))) {      /* the player's own box: the game's camera, back behind the walker, is inside it; gone a moment before, as it is drawn where it was in the last picture */
+            MEMF(b + 0x8C) = 9000; MEM32(b + 0xA8) |= 0x40; continue;
+        }
         for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) MEMF(b + 0x64 + 12 * k + 4 * j) = j == k ? L_SCALE : 0;
         MEM32(b + 0xA8) |= 0x40;                /* it has moved: its parts follow */
         g = d->ground + 4.4f * L_SCALE; MEMF(b + 0x88) = d->x; MEMF(b + 0x90) = d->z - 3;
@@ -2116,6 +2122,16 @@ static void landing_tick(float now)
     if (M.phase != phase) { phase = M.phase; }
     if (on && !L.ready && pl) { L.ready = 1; L.d[0] = 13240; L.d[1] = 1749; L.d[2] = 2454; L.y = MEMF(pl + 0x8C); }
     for (i = 0; i < n; i++) if (e[i].type == 52 && on && e[i].serial == 689) for (j = 0; j < 3; j++) L.d[j] = MEMF(e[i].obj + 0x88 + 4 * j);
+    {   /* DS_TEST_AT="x,z,k": once the opening is over the walker stands there, and transport k comes 4 s later */
+        static float at[3], t0; static int st = -1; extern uint32_t ds_atst; uint32_t w = ds_atst;
+        if (st < 0) { const char *q = getenv("DS_TEST_AT"); at[2] = -1; st = q && sscanf(q, "%f,%f,%f", at, at + 1, at + 2) >= 2 ? 1 : 0; }
+        if (st == 1 && pl && w && !M.cut && M.state == S_RUN && now - M.t_phase > 2) {
+            static const unsigned f[3][2] = { { 0x8C0, 0x8E0 }, { 0x760, 0x768 }, { 0x848, 0x850 } };
+            for (i = 0; i < 3; i++) { MEMF(w + f[i][0]) = at[0]; MEMF(w + f[i][1]) = at[1]; }
+            st = 2; t0 = now;
+        }
+        if (st == 2 && now - t0 > 4) { st = 3; if (at[2] >= 3) { drop[(int)at[2]].on = 1; drop[(int)at[2]].t = 0; } }
+    }
     /* the two that come later: one ahead of the player past the first battery, one to hold the north square */
     if (pl && !M.cut) {
         if (!drop[3].on && !drop[3].out && M.phase >= 1 && M.phase < 3 && MEMF(pl + 0x90) > 6030) { drop[3].on = 1; drop[3].t = 0; radio("Look up, walker one. Another walker is landing ahead of you.", now); }
