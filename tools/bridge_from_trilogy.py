@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 import lvbuild
 
 PACKS = ('lvlPack01', 'lvlPack05')      # frontend and hangarImperial; the Vader missions
+ALSO = {'lvlPack02.dat': 23181888, 'lvlPack02.dir': 7668}      # not for the bridge: the soldiers of Ground Assault (ground_level.py)
 
 
 class NotTrilogy(ValueError):
@@ -32,6 +33,7 @@ def find(folder, r=None):
     r = r or recipe()
     need = {f['name']: f['size'] for f in r['files'] if not f['name'].startswith('lvlPack00')}
     need.update((p + e, None) for p in PACKS for e in ('.dat', '.dir'))
+    need.update(ALSO)
     best = None
     for d in (folder, os.path.join(folder, 'data')):
         missing = [n for n in sorted(need) if not os.path.isfile(os.path.join(d, n))]

@@ -25,7 +25,8 @@ What it does, in order (about 20 minutes, most of it compiling):
 
 With --trilogy, the folder of the player's own copy of the "Trilogy" build, it
 also makes menu/bridge.pak from it: START then opens the Star Destroyer's
-bridge. Without it, START opens a list of the missions.
+bridge. Without it, START opens a list of the missions. The Rebel soldiers of
+the second mission come from it too; without it, that mission has gun turrets only.
 
 No file of the prototype is distributed with this installer, and none of the
 code translated from it: both are produced on your machine from your copy.
@@ -350,7 +351,7 @@ def own_game_folder(proto, xbe, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('prototype', nargs='?', help='folder with darksquadron_prototype.xbe and data')
-    ap.add_argument('--trilogy', default=os.environ.get('DS_INSTALL_TRILOGY'), help='folder of your copy of the Trilogy build (bData.pool, gTexPool.cData, lvlPack01...), for the bridge; optional')
+    ap.add_argument('--trilogy', default=os.environ.get('DS_INSTALL_TRILOGY'), help='folder of your copy of the Trilogy build (bData.pool, gTexPool.cData, lvlPack01...), for the bridge and the soldiers of mission 2; optional')
     ap.add_argument('--progress', action='store_true', help='also print lines for a program to follow (used by the launcher)')
     ap.add_argument('--out', default=os.environ.get('DS_INSTALL_OUT'), help='where to put the game (default: the prototype folder)')
     ap.add_argument('--work', default=os.environ.get('DS_INSTALL_WORK') or os.path.join(REPO, 'build'), help='folder for downloads and intermediate files (default: build, about 3 GB)')
@@ -370,7 +371,7 @@ def main():
         stop('Python 3.10 or later is needed (this is %s)' % sys.version.split()[0])
     if not a.prototype and not PROGRESS.on and sys.stdin and sys.stdin.isatty():
         a.prototype = ask('Folder of the prototype (it holds darksquadron_prototype.xbe and data):')
-        a.trilogy = a.trilogy or ask('Folder of the Trilogy build, for the Star Destroyer\'s bridge (optional, Enter to skip):')
+        a.trilogy = a.trilogy or ask('Folder of the Trilogy build, for the Star Destroyer\'s bridge and the soldiers of mission 2 (optional, Enter to skip):')
     PROGRESS.start('check')
     PROGRESS.at(0, 'Checking your files')
     proto, xbe = find_prototype(a.prototype)
@@ -381,12 +382,14 @@ def main():
     os.makedirs(work, exist_ok=True)
     os.makedirs(out, exist_ok=True)
     pak = None
+    trilogy = None                      # its data folder, once checked
     if a.trilogy:                       # now, not after 20 minutes: a wrong folder is said at once
         import bridge_from_trilogy
         say('making the bridge from ' + a.trilogy)
         pak = os.path.join(work, 'bridge.pak')
         try:
-            bridge_from_trilogy.make(a.trilogy.strip().strip('"').strip(), pak, say)
+            trilogy = bridge_from_trilogy.find(a.trilogy.strip().strip('"').strip())
+            bridge_from_trilogy.make(trilogy, pak, say)
         except bridge_from_trilogy.NotTrilogy as e:
             wrong('trilogy', str(e))
 
@@ -413,11 +416,11 @@ def main():
     exe = build.build(xroot, game, os.path.join(work, 'obj'), cc, ar, a.jobs, say,
                       lambda n, of: PROGRESS.at(0.95 * n / of, 'Compiling: %d of %d files' % (n, of)))
 
-    say('rebuilding the space level from the prototype\'s data...')
+    say('rebuilding the campaign\'s levels from the prototype\'s data%s...' % (' and the Trilogy build' if trilogy else ''))
     PROGRESS.start('files')
     PROGRESS.at(0, 'Putting the game in place')
     import build_levels
-    build_levels.main(os.path.join(proto, 'data'), os.path.join(out, 'campaign'))
+    build_levels.main(os.path.join(proto, 'data'), os.path.join(out, 'campaign'), trilogy)
     # copyfile, not copy2: the contents are all that matters, and copy2 goes through a
     # Windows call (CopyFile2) that Wine 9 does not have
     try:

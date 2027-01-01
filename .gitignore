@@ -14,7 +14,8 @@ log.txt
 # The menu's background and scenes: pictures from games, each player's own copy
 launcher/menu/background.png
 launcher/menu/scene*.png
-# The bridge: data of another build of the game
+# The bridge and the soldiers: data of another build of the game
 *.pak
+*.pool
 # The shaders the game builds as it runs, written in code translated from it
 shaders/

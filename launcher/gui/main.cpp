@@ -119,7 +119,7 @@ static bool looks_prototype(const W &d) { return (is_file(join(d, L"darksquadron
 static bool looks_trilogy(const W &d)
 {
     for (const W &k : { d, join(d, L"data") })
-        if (is_file(join(k, L"bData.pool")) && is_file(join(k, L"lvlPack01.dat")) && is_file(join(k, L"lvlPack05.dat"))) return true;
+        if (is_file(join(k, L"bData.pool")) && is_file(join(k, L"lvlPack01.dat")) && is_file(join(k, L"lvlPack02.dat")) && is_file(join(k, L"lvlPack05.dat"))) return true;
     return false;
 }
 static void put(Place &f, const W &p) { f.path = tidy(p); S s = u8(f.path); snprintf(f.text, sizeof f.text, "%s", s.c_str()); }
@@ -161,18 +161,18 @@ static void check_prototype(void)
 static void check_trilogy(void)
 {
     g_tril.path = tidy(wide(g_tril.text)); g_tril.state = NONE;
-    g_tril.note = g_has_bridge ? "Optional. The bridge is already installed." : "Optional. Without it, START opens a list of the missions.";
+    g_tril.note = g_has_bridge ? "Optional. The bridge stays, but mission 2 needs this folder for its soldiers." : "Optional. Without it: a list of the missions, and no soldiers in mission 2.";
     if (g_tril.path.empty()) return;
     W p = g_tril.path;
     if (is_file(p)) p = parent(p);
     g_tril.state = BAD;
     if (!is_dir(p)) { g_tril.note = "This folder does not exist."; return; }
     if (!looks_trilogy(p)) for (const W &c : folders_in(p)) if (looks_trilogy(c)) { p = c; break; }
-    if (!looks_trilogy(p)) { g_tril.note = looks_prototype(p) ? "This is the prototype. The Trilogy build is another one." : "Not the Trilogy data: no bData.pool, lvlPack01 and lvlPack05 here."; return; }
+    if (!looks_trilogy(p)) { g_tril.note = looks_prototype(p) ? "This is the prototype. The Trilogy build is another one." : "Not the Trilogy data: no bData.pool, lvlPack01, 02 and 05 here."; return; }
     put(g_tril, p);
     W k = is_file(join(p, L"bData.pool")) ? p : join(p, L"data");
     if (size_of(join(k, L"bData.pool")) != 72516448 || size_of(join(k, L"gTexPool.cData")) != 253889952) { g_tril.note = "Another version of the Trilogy build, or an incomplete copy."; return; }
-    g_tril.state = GOOD; g_tril.note = "Trilogy build. START will open the Star Destroyer's bridge.";
+    g_tril.state = GOOD; g_tril.note = "Trilogy build. It gives the Star Destroyer's bridge and mission 2's soldiers.";
 }
 static bool find_near(const W &d, int depth, bool (*looks)(const W &), W &found)
 {
@@ -422,7 +422,7 @@ static void setup_page(HWND wnd)
     if (!is_file(join(g_app, L"install\\install.py")) || !is_file(join(g_app, L"Install.bat"))) {
         text(g_med, 22, 110, 220, TEXT, "The installer's files are not next to this program. Unpack the whole archive into a folder, then start DarkSquadronLauncher.exe from there.", 900); return; }
     if (row(wnd, "p", "Dark Squadron prototype", "required", L"The folder of the Dark Squadron prototype", g_proto, 194)) { check_prototype(); check_trilogy(); g_problem = ""; }
-    if (row(wnd, "t", "Trilogy build", "optional: Darth Vader's bridge", L"The folder of the Trilogy build", g_tril, 304)) { check_trilogy(); g_problem = ""; }
+    if (row(wnd, "t", "Trilogy build", "optional: the bridge, the soldiers", L"The folder of the Trilogy build", g_tril, 304)) { check_trilogy(); g_problem = ""; }
     if (row(wnd, "o", "Where to put the game", "", L"Where to put the game", g_out, 414)) {
         W p = tidy(wide(g_out.text)); g_out_chosen = !p.empty() && !same_path(p, g_proto.path); put(g_out, p); check_out(); check_trilogy(); g_problem = ""; }
     bool ok = g_proto.state == GOOD && g_tril.state != BAD && g_out.state == GOOD;
@@ -497,7 +497,7 @@ static void done_page(HWND wnd)
 {
     char b[80]; DWORD s = (g_run.t1 - g_run.t0) / 1000; snprintf(b, sizeof b, "%u:%02u", (unsigned)s / 60, (unsigned)s % 60);
     heading("INSTALLED", b); centred(g_bold, 44, 560, 236, SILVER, "READY FOR LAUNCH");
-    centred(g_med, 21, 560, 296, TEXT, g_has_bridge ? "START opens the Star Destroyer's bridge, where you choose a mission." : "START opens the list of the eight missions.");
+    centred(g_med, 21, 560, 296, TEXT, g_has_bridge ? "START opens the Star Destroyer's bridge, where you choose a mission." : "START opens the list of the seven missions.");
     centred(g_med, 18, 560, 328, DIM, u8(g_out.path).c_str());
     if (button("play", "PLAY", 400, 388, 320, 64, 1)) { play(); return; }
     if (button("open", "OPEN FOLDER", 110, 536, 200, 54, 0)) ShellExecuteW(wnd, L"open", g_out.path.c_str(), NULL, NULL, SW_SHOWNORMAL);
