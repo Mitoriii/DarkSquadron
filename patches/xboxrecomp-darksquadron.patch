@@ -763,10 +763,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..e36674c
+index 0000000..a14d3b4
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2924 @@
+@@ -0,0 +1,2945 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -980,7 +980,7 @@ index 0000000..e36674c
 +static struct {
 +    int      off;                       /* RECOMP_GL_NOCACHE */
 +    int      cap[8];                    /* -1 unknown, else 0/1 */
-+    int      depth_func, depth_mask, cmask;
++    int      depth_func, depth_mask, cmask, cull;
 +    int      blend_s, blend_d, blend_eq;
 +    float    blend_c[4], po[2];
 +    int      blend_c_ok, po_ok;
@@ -1036,6 +1036,7 @@ index 0000000..e36674c
 +    case GL_BLEND:               return 2;
 +    case GL_POLYGON_OFFSET_FILL: return 3;
 +    case GL_CLIP_PLANE0:         return 4;
++    case GL_CULL_FACE:           return 5;
 +    default:                     return -1;
 +    }
 +}
@@ -1053,6 +1054,12 @@ index 0000000..e36674c
 +    int k = cg_cap_slot(cap);
 +    if (k >= 0 && !s_cg.off) { if (s_cg.cap[k] == 0) CG_HIT(); s_cg.cap[k] = 0; }
 +    CG_SENT(); glDisable(cap);
++}
++static void cg_Cull(int back, int ccw)          /* which side is dropped, and which way the front winds */
++{
++    int v = back * 2 + ccw + 1;
++    if (!s_cg.off) { if (s_cg.cull == v) CG_HIT(); s_cg.cull = v; }
++    CG_SENT(); glCullFace(back ? GL_BACK : GL_FRONT); glFrontFace(ccw ? GL_CCW : GL_CW);
 +}
 +static void cg_DepthFunc(GLenum f)
 +{
@@ -2723,6 +2730,19 @@ index 0000000..e36674c
 +    if (nvgl_stencil_on())
 +        cg_Stencil(s_gpu.zeta_offset && (s_reg[0x032C / 4] & 1), s_reg[0x0364 / 4], s_reg[0x0368 / 4], s_reg[0x036C / 4],
 +                   s_reg[0x0370 / 4], s_reg[0x0374 / 4], s_reg[0x0378 / 4], s_reg[0x0360 / 4]);
++    {   /* The side of a surface that the game has thrown away. First Strike's
++         * balloons have an inside and an outside in the same place: with both
++         * drawn they were striped. The picture is upside down for OpenGL, so
++         * the front winds the other way. RECOMP_GL_CULL=0: both sides. */
++        static int mode = -1;
++        if (mode < 0) { const char *e = getenv("RECOMP_GL_CULL"); mode = e ? atoi(e) : 1; }
++        if (mode && (s_reg[0x0308 / 4] & 1) && s_reg[0x039C / 4] != 0x408u) {
++            uint32_t back = s_reg[0x039C / 4] != 0x404u, ccw = s_reg[0x03A0 / 4] == 0x901u;
++            cg_Cull(back, !ccw);
++            cg_Enable(GL_CULL_FACE);
++        } else
++            cg_Disable(GL_CULL_FACE);
++    }
 +    if ((s_reg[0x0338 / 4] & 1) && !s_nvgl_dbg_nopo) {
 +        { static int said; if (!said) { said = 1; fprintf(stderr, "  [GL] polygon offset in use: %g %g\n", reg_f(0x0384), reg_f(0x0388)); } }
 +        cg_Enable(GL_POLYGON_OFFSET_FILL);
@@ -2836,6 +2856,7 @@ index 0000000..e36674c
 +    {
 +        static const int size[8] = { 4, 4, 4, 1, 4, 4, 4, 4 };
 +        static const int off[8] = { 0, 4, 8, 12, 13, 17, 21, 25 };
++        cg_Disable(GL_CULL_FACE);               /* this path does not turn the odd triangles of a strip */
 +        cg_AttrMask(0xFFu);
 +        cg_Disable(GL_CLIP_PLANE0);
 +        s_cg.lay_base = NULL;                   /* the program path sets its own again */

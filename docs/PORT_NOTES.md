@@ -670,8 +670,10 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   differs between them. The relief (stages 0x00461) is now drawn 4 depth steps nearer, the stone (0x00421, 0x00061)
   8 (`nvgl_wall_pass`; `RECOMP_GL_PASS2_BIAS`). Not in passes into the lighting buffer: First Strike's ground comes
   after those at the same depth, and black tiles appeared in the desert.
-- Not solved: First Strike's balloons show hatching from some angles. The model has two layers of cloth (strips of
-  13 and 26 vertices) in the same place; depth steps do not help.
+- First Strike's balloons (trial 63): the cloth has an inside and an outside in the same place, and the renderer drew
+  both. It now drops the side the game asks to drop (registers 0x0308, 0x039C, 0x03A0; `cg_Cull`), with the winding
+  reversed, as the picture is upside down for OpenGL. Not on the CPU path, which does not turn the odd triangles of a
+  strip. `RECOMP_GL_CULL=0` draws both sides again.
 - The walker's head (`sub_0027D390`): the guns are aimed through the picture's camera, and the head follows the
   guns. In a cutscene the head turned with the cutscene's camera; the function now gets the last camera of the game
   itself. `walk_spot()` brings the legs under the head at the same time.

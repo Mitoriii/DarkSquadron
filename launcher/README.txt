@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 62, 1 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 63, 1 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -50,6 +50,10 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 63
+- First Strike: the sensor balloons are drawn cleanly. They were striped, and their dark
+  inside showed through on the sunny side.
 
 New in trial 62
 - Ground Assault: the houses stand on the ground again, also when the mission starts
