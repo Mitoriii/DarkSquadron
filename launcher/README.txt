@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 60, 1 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 61, 1 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -28,10 +28,11 @@ The best medal of each mission is kept in game\campaign.txt.
                     (their guns shoot back), shoot down four X-wings, then
                     stop three corvettes before one is out of reach
                     (the radio warns you half a minute before).
- 2 Ground Assault   AT-ST, the same city, on foot. A transport sets you down at
-                    the gate. Destroy the two guns that cover it, then the
-                    three on the plaza, hold the plaza for a minute and a
-                    half against the counter-attack, and reach the north road.
+ 2 Ground Assault   AT-ST, the same city, on foot. Three transports set three
+                    walkers down at the gate; you lead. Destroy the two guns that
+                    cover it, then the three anti-aircraft batteries that fire at
+                    the TIE Fighters overhead, go up the narrow streets to the
+                    north square, and hold it for 75 seconds.
  3 Furball at Dusk  TIE Interceptor. Shoot down six X-wings. Then four Rebel
                     aces come after you: they sit on your tail and fire. Turn
                     hard, brake or boost to shake them, and shoot down six more
@@ -49,6 +50,19 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 61
+- Ground Assault has a new route through narrow, winding streets: 69 houses were added
+  on both sides of it. No gun or soldier stands in a house any more; this is checked
+  when the level is built.
+- Three transports open the mission, each with an AT-ST. The two others walk and fight
+  beside you, and two more land while you are on your way.
+- A new objective: the three anti-aircraft batteries that fire at the TIE Fighters.
+- TIE Fighters and X-wings fight above the city.
+- Stormtroopers go up the streets with you. Like the Rebel soldiers, their flight-game
+  model comes from the Trilogy prototype.
+- The AT-ST's head no longer turns right round on legs that stand still: past 40
+  degrees the walker steps round to follow it.
 
 New in trial 60
 - A new second mission, Ground Assault: the AT-ST in the streets of the city that

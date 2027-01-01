@@ -109,12 +109,12 @@ and presses keys in it.
 
 Results of the last runs (29 December 2026), on the executable the installer builds, with
 the launcher's settings, the test pilot and no drawing. A completed mission starts the next
-one. Ground Assault: 1 January 2027, trial 60.
+one. Ground Assault: 1 January 2027, trial 61.
 
 | Mission | Result |
 |---|---|
 | First Strike | complete in 1:36, 9 enemies, no craft lost, bronze |
-| Ground Assault | 4:56, 40 enemies, no craft lost, gold. The guns hit harder since: in a later run the walker went down to 268 of its 400 points |
+| Ground Assault | 6:23, 39 enemies, no walker lost, silver (trial 61; the medals ask for 390, 500 and 640 s). Two earlier runs took 5:30 and 6:14 and lost one |
 | Furball at Dusk | complete in 4:43, 12 enemies, no craft lost, silver: six X-wings in 2:24, six more in 2:20 with the aces behind (played on the executable `Install.bat` built under Wine). 3:11 and 3:26 for the first six in two other runs, which were cut short in the second phase |
 | Night Hunt | the end checked with `DS_TEST_KILL`. On an earlier build the pilot shot down 3 in 5 minutes and failed on the time limit |
 | Gunner's Chair | complete in 3:14, 12 enemies, one craft lost, silver; 2:55 and bronze in another run |
@@ -128,21 +128,22 @@ The pilot is a poor shot against small targets that turn (about 2 % of its bolts
 the night level, 6 % at sunset, 27 % on balloons), so its times say that a mission can be
 finished, not how hard it is for a person.
 
-## Ground Assault (trial 60)
+## Ground Assault (trials 60 and 61)
 
 The second mission takes the AT-ST through the city of the first. Until trial 59 there were
 eight missions: it replaces Hammer Fall (TIE Bomber) and Iron Patrol (AT-ST), and
 `game\campaign.txt` is read with the old numbers when it was written by an older version.
 
 `tools/ground_level.py` builds its level from the prototype's AT-ST level
-(`prototype01_lvl/02`): three more walker transports beside the level's own, five guns, four
-manned tripods and fourteen squads on foot (76 soldiers). The four tripods (type 87) do
-not show up in the game yet: their records are there, no object comes of them. The guns and the soldiers are not in the prototype: they are read
-from the player's own Trilogy folder (Hoth and Yavin levels) and their models are added to the
+(`prototype01_lvl/02`):
+five more walker transports beside the level's own, two more walkers, five guns, three anti-aircraft
+batteries (the prototype's turbolaser, type 68), six TIE Fighters and four X-wings, twenty squads of Rebels
+and three of stormtroopers, and 69 houses. The guns and the soldiers are not in the prototype's data: they are read
+from the player's own Trilogy folder (Hoth, Yavin and Kothlis levels) and their models are added to the
 prototype's model file, so `campaign` holds a `bData.pool` too. `build_levels.py DATA OUT TRILOGY`
 does it; without the third argument
 the guns are the prototype's own turbolasers and nobody is on foot.
-The soldiers come in fourteen squads of five or six: one `Flock` record (type 166) each, which
+The soldiers come in squads of four or five: one `Flock` record (type 166) each, which
 names the soldier it is made of (+0xC4) and how many (+0xC8). That soldier names the box his squad
 fights in (+0x158, record 0x60029). A box must also stand in the level's list of boxes (header
 +0x4C); without it the squad stands still, or the level stops at loading.
@@ -154,7 +155,33 @@ on those it walks over.
 A lost walker comes back where the last objective was met (`walker_start()`): the player manager
 keeps the place to start from at +0x68.
 
-The opening uses the prototype's walker transport (type 194, `objLander.cpp`), whose box
+The streets. The prototype's are 150 to 200 units wide and a walker is 5 tall. The houses in `HOUSES`
+leave a way 22 to 30 wide, the houses wall to wall, along the line `street[]` of `src/ds_campaign.c`, with four small squares.
+`check_places()` stops the build when a gun, a battery or a squad would stand in a house or against one.
+
+`HOUSE_Y` is the one height the prototype gives each house model: the game brings a house down to the ground by itself
+(`sub_0002F1B0`), so a height that already follows the ground leaves the houses on high ground in the air.
+
+The landings use the prototype's walker transport (type 194, `objLander.cpp`), whose box
 comes off, falls and opens by itself in code that no level ever reaches. It is done by hand here
-(`landing_tick()`, `landing_box()`), because the model is about three times too big for
-the walker and the game's own fall gives the box its full size back.
+(`landing_tick()`, `drop_boxes()`), because the model is about three times too big for
+the walker and the game's own fall gives the box its full size back. `drop[]` lists them: three open
+the mission, one lands past the first battery, one on the north square.
+
+The other walkers (type 186) are the prototype's own: they follow a path (record + 0x94, where they begin
+on it at +0xAC) and fight by themselves. `street_paths()` lays paths 699 and 700 along the street. Their
+model is more than twice the size of the player's, so they are drawn smaller (`sub_000C6FF0`).
+
+The fighters overhead are flown by `air_tick()`; the batteries fire at them, and bring down three TIE
+Fighters at most. Their circles follow the player, because only what is low and
+straight up the street shows between the houses. The stormtroopers (type 146) keep to three areas that
+`infantry_tick()` moves up the street a little ahead of the player. The areas are not in the table of records: a soldier
+points to his. A record with +0x150 at 0 leaves its soldier at height 0, and one with no hit points
+(+0x80) makes a squad of one.
+
+Speed. The added houses cost about a tenth of the frame rate, so `house_hidden()` leaves out every house that stands wholly
+behind a single nearer one: from the street, some 600 of 704. `DS_DRAW_HIDDEN=1` draws them all. The fighters above
+the city have no shadow (`no_shadow[]`), and the parked transports are not drawn.
+
+A destroyed gun burns the ground: the game draws the squares around it again with a second texture, which came
+out as a black square 40 wide. `frame()` switches these marks off (`DS_GROUND_SCORCH=1` brings them back).

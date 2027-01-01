@@ -51,7 +51,7 @@ static const struct { int craft; const char *what, *text; } brief[N] = {
     { 10, "TIE FIGHTER\nLASER CANNONS",
       "The Rebels hold a desert city, and four sensor balloons watch every approach to it. Blind them, then clear the sky for our Star Destroyer. Let no corvette escape." },
     { 26, "AT-ST\nBLASTER CANNONS",
-      "The sky over the city is ours. Now take the streets. Transports will set you down at the gate: silence the Rebel guns on the avenue, clear out their infantry, and hold the plaza until the column is through." },
+      "The sky over the city is not safe yet. Three transports will set your walkers down at the gate. Rebel anti-aircraft batteries are bringing down our TIE Fighters: silence them, lead the infantry through the streets to the north square, and hold it." },
     { 14, "TIE INTERCEPTOR\nLASER CANNONS",
       "The Rebels are throwing every fighter they have at us before nightfall. Their aces fly with them. Outlast them, and the desert is ours." },
     { 14, "TIE ADVANCED\nLASER CANNONS",

@@ -357,6 +357,9 @@ the left trigger holds the head level. Here it walks backward and the shoulder b
 - Aiming: the view turns for as long as the reticle (craft + `0xB70`, -1 to 1) is off centre
   (`sub_0027A890`), and nothing brought it back. `walker_aim` ties it to the stick, up to `AIM_SIDE`
   (0.7: 65 degrees a second; 0.5: 28).
+- The head and the legs: the head turned right round on legs that stood still. Past `LEGS_FOLLOW` (40
+  degrees) from the legs (body + `0x7C`; the head is at + `0x8BC`) `pad_walker` pushes the walking stick, which
+  turns the legs under the head, and `walk_spot` keeps the walker in its place and slows the turn down.
 - W A S D and the test pilot keep the prototype's sticks. Leaving the cockpit view turns the walker
   back to where the outside camera was looking, as in the prototype.
 

@@ -1012,6 +1012,15 @@ void sub_0002F1B0(void)
     uint32_t sp = g_esp, ra = MEM32(sp), obj = g_esi; float x, z, h, y = 0, g = 0, drop = 0;
     if (on < 0) { on = getenv("DS_BUILDINGS_ON_GROUND") != NULL; lg = getenv("DS_HLOG") != NULL; col = getenv("DS_BUILDING_COLLISION") != NULL; }
     if (col && ra == 0x000C7058u) ds_building_collide(obj);
+    {   /* DS_FPLOG=1: each placed object's footprint, the first time it is drawn */
+        static int fl = -1; static uint32_t seen[4096]; float fp[5];
+        if (fl < 0) fl = getenv("DS_FPLOG") != NULL;
+        if (fl && ra == 0x000C7058u && seen[(obj >> 4) & 4095] != obj && nv2a_object_footprint(MEMF(obj + 0x100), MEMF(obj + 0x120), fp)) {
+            seen[(obj >> 4) & 4095] = obj;
+            fprintf(stderr, "[FP] %.3f %.3f %.3f %.4f %.4f %.4f %.4f %.3f %.3f %.3f %.3f %.1f\n", MEMF(obj + 0x100), MEMF(obj + 0x110), MEMF(obj + 0x120),
+                    MEMF(obj + 0xF4), MEMF(obj + 0xFC), MEMF(obj + 0x114), MEMF(obj + 0x11C), fp[0], fp[1], fp[2], fp[3], fp[4]);
+        }
+    }
     {   /* DS_TEST_GROUND="file,x0,z0,x1,z1,step": the terrain's heights, once */
         static int asked = -1; const char *q; char f[200]; float b[5], u, v;
         if (asked < 0) asked = getenv("DS_TEST_GROUND") != NULL;
@@ -2310,6 +2319,44 @@ static int wasd(void)      /* W A S D or keypad 8 4 2 6 held */
     return 0;
 }
 static void put16(uint8_t *p, int v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+/* The head turned right round while the legs stood still. A walker's neck only
+ * goes so far: past LEGS_FOLLOW from the legs (body + 0x7C), the walker steps
+ * round on the spot until it faces where the head looks (body + 0x8BC), as if
+ * the stick were pushed a little; walk_spot takes the ground it covers away. */
+#define LEGS_FOLLOW 0.70f       /* radians: 40 degrees */
+#define LEGS_THERE  0.10f
+#define LEGS_STICK  32767
+#define LEGS_SPEED  1.5f        /* radians a second; the game would turn them in a quarter of a second */
+extern uint32_t ds_player_craft(void);
+static int walk_turn; static float walk_off;
+static float walk_twist(void)                   /* how far the head is from the legs, radians, right is positive; 0 = no walker */
+{
+    uint32_t b = ds_player_craft(); float x, z, lx, lz;
+    if (b < 0x10000 || MEM32(0x9EB8B4) != ATST) return 0;
+    lx = MEMF(b + 0x7C); lz = MEMF(b + 0x84); x = MEMF(b + 0x8BC); z = MEMF(b + 0x8C4);
+    if (x * x + z * z < 0.1f || lx * lx + lz * lz < 0.1f) return 0;
+    return atan2f(lz * x - lx * z, lx * x + lz * z);
+}
+static void walk_spot(void)                     /* once a frame, before the game moves the walker */
+{
+    static float yaw, px, pz; static int on; static unsigned long last; unsigned long now = GetTickCount();
+    uint32_t b = ds_player_craft(); float dt = (now - last) * 0.001f, y, d, c, s, dx, dz; int i;
+    last = now;
+    if (b < 0x10000 || !walk_turn) { on = 0; return; }
+    y = atan2f(MEMF(b + 0x7C), MEMF(b + 0x84));
+    if (!on || dt > 0.2f) { on = 1; yaw = y; px = MEMF(b + 0x88); pz = MEMF(b + 0x90); return; }
+    d = y - yaw; if (d > 3.14159265f) d -= 6.2831853f; if (d < -3.14159265f) d += 6.2831853f;
+    if (d > LEGS_SPEED * dt) d = LEGS_SPEED * dt; if (d < -LEGS_SPEED * dt) d = -LEGS_SPEED * dt;
+    d = yaw + d - y; yaw = y + d;
+    c = cosf(d); s = sinf(d);
+    for (i = 0; i < 3; i++) {                   /* its three axes, about the vertical */
+        uint32_t r = b + 0x64 + 12 * i; float x = MEMF(r), z = MEMF(r + 8);
+        MEMF(r) = x * c + z * s; MEMF(r + 8) = z * c - x * s;
+    }
+    dx = px - MEMF(b + 0x88); dz = pz - MEMF(b + 0x90);
+    if (dx * dx + dz * dz > 25) { px -= dx; pz -= dz; return; }      /* put somewhere else */
+    MEMF(b + 0x88) = px; MEMF(b + 0x90) = pz;
+}
 static void pad_walker(uint8_t *r)
 {
     int lx = (int16_t)(r[12] | r[13] << 8), ly = (int16_t)(r[14] | r[15] << 8), rx = (int16_t)(r[16] | r[17] << 8), ry = (int16_t)(r[18] | r[19] << 8), w;
@@ -2322,6 +2369,10 @@ static void pad_walker(uint8_t *r)
     w = r[11] >= r[10] ? r[11] : r[10];
     walk_back = r[10] > r[11] && r[10] > 25;
     w = w > 25 ? 9000 + (32767 - 9000) * (w - 25) / 230 : 0;
+    walk_off = walk_twist();
+    if (w || walk_back || fabsf(walk_off) < LEGS_THERE) walk_turn = 0;
+    else if (fabsf(walk_off) > LEGS_FOLLOW) walk_turn = 1;
+    if (walk_turn) w = LEGS_STICK;
     if (walk_back != back && walk_mag > 0.05f) { walk_back = back; w = 0; }     /* comes to a stop before going the other way */
     r[10] = r[11] = 0;
     put16(r + 12, 0); put16(r + 14, w);
@@ -2456,6 +2507,7 @@ static void craft_feel(void)
     MEMF(c + 0x4C) = roll1;
 }
 extern void sub_0003B380_orig(void);
+float ds_eye[3]; unsigned ds_eye_frame;         /* where the camera is, and how many pictures it has made */
 void sub_0003B380(void)
 {
     static float yaw, pitch; static unsigned long last;
@@ -2509,6 +2561,7 @@ void sub_0003B380(void)
         }
         g_ecx = ecx; g_edx = edx;
     }
+    if (ret == 0x21B273) { for (k = 0; k < 3; k++) ds_eye[k] = MEMF(m + 12 + 16 * k); ds_eye_frame++; }
     sub_0003B380_orig();
 }
 
@@ -2533,15 +2586,29 @@ static void walker_aim(uint32_t craft)
     f = dt * 6; if (f > 1) f = 1;
     MEMF(craft + 0xB70) = x + (a * AIM_SIDE - x) * f;
 }
+static void walk_dump(void);
 extern void sub_0022FE80_orig(void);
 void sub_0022FE80(void)
 {
     uint32_t pm = MEM32(0x9EB95C), craft = pm > 0x10000 ? MEM32(pm + 0x18) : 0, st = craft > 0x10000 ? MEM32(craft + 0x7A4) : 0;
     int mine = MEM32(g_esp) == 0x27CE30 && MEM32(0x9EB8B4) == ATST && st > 0x10000 && MEM32(craft + 0x7AC) == g_ecx;
     sub_0022FE80_orig();
-    if (mine) walker_aim(craft);
+    if (mine) walker_aim(craft), walk_spot(), walk_dump();
     if (mine) walk_mag = fabsf(MEMF(st + 0x20));
     if (mine && walk_back && MEMF(st + 0x20) > 0) MEMF(st + 0x20) = -MEMF(st + 0x20);
+}
+/* DS_WALKDUMP=secs: the whole craft and body, every so often, to compare. */
+static void walk_dump(void)
+{
+    static int lg = -1; if (lg < 0) lg = getenv("DS_WALKLOG") != NULL;
+    if (lg) { static unsigned n; uint32_t b = ds_player_craft(); if (n++ % 30 == 0 && b > 0x10000) fprintf(stderr, "[WALK] %lu head %.0f off the legs, turning %d, at %.1f %.1f\n", GetTickCount(), walk_off * 57.3f, walk_turn, MEMF(b + 0x88), MEMF(b + 0x90)); }
+
+    static int on = -1; static unsigned long next; unsigned long now = GetTickCount(); uint32_t pm = MEM32(0x9EB95C), c = pm > 0x10000 ? MEM32(pm + 0x18) : 0, b = ds_player_craft(), i; static int k;
+    if (on < 0) on = getenv("DS_WALKDUMP") ? (int)(atof(getenv("DS_WALKDUMP")) * 1000) : 0;
+    if (!on || now < next || c < 0x10000 || b < 0x10000) return;
+    next = now + on;
+    fprintf(stderr, "[WD] %d craft", k++); for (i = 0; i < 0x1600; i += 4) fprintf(stderr, " %08X", MEM32(c + i));
+    fprintf(stderr, "\n[WD] %d body", k - 1); for (i = 0; i < 0x1000; i += 4) fprintf(stderr, " %08X", MEM32(b + i)); fprintf(stderr, "\n");
 }
 uint32_t ds_walk_track(void)            /* the walking animation, while it must run backward */
 {

@@ -281,20 +281,32 @@ static const struct ds_poke pk_first_strike[] = {
 /* The city from the street (tools/ground_level.py, where each of these stands).
  * Without the Trilogy build's data there are no soldiers, and the guns are the
  * prototype's own turbolasers. */
-#define G_LOADER 707            /* three more walker transports, beside the level's own (3) */
-#define G_GUN    710            /* five guns: two behind the gate, three on the plaza */
-#define G_CREW   715            /* four tripod guns */
-#define G_SQUAD  733            /* fourteen squads (flocks); the soldiers they are made of, 719, and their areas, 726, come first */
-static const unsigned short guns_gate[] = { G_GUN, G_GUN + 1 }, guns_plaza[] = { G_GUN + 2, G_GUN + 3, G_GUN + 4 };
+#define G_LOADER 707            /* five more walker transports, beside the level's own (3) */
+#define G_WALKER 712            /* two more walkers, beside the level's own (6, 7) */
+#define G_GUN    714            /* five guns: two behind the gate, three along the way */
+#define G_FLAK   719            /* three anti-aircraft batteries */
+#define G_TIE    722            /* six TIE Fighters and four X-wings fight above the city: air_tick() */
+#define G_XWING  728
+#define G_SQUAD  752            /* twenty squads (flocks); the soldiers they are made of, 732, and their areas, 742, come first */
+#define G_TROOP_AREA 775        /* the Imperial infantry: three areas, then three squads */
+#define G_TROOPERS   778
+static const unsigned short guns_gate[] = { G_GUN, G_GUN + 1 }, flak[] = { G_FLAK, G_FLAK + 1, G_FLAK + 2 };
+/* The street, from the landing ground to the north square: the houses that
+ * tools/ground_level.py adds stand on both sides of this line. */
+static const float street[][2] = {
+    { 11500, 5560 }, { 11500, 5665 }, { 11462, 5745 }, { 11520, 5835 }, { 11562, 5915 }, { 11535, 6010 }, { 11592, 6095 }, { 11566, 6195 },
+    { 11606, 6325 }, { 11690, 6410 }, { 11782, 6440 }, { 11800, 6540 }, { 11822, 6620 }, { 11806, 6730 }, { 11800, 6860 }
+};
+#define STREET ((int)(sizeof street / sizeof street[0]))
 static const ds_phase_t ph_ground_assault[] = {
-    { K_SERIALS, 0, 0, guns_gate, 2, 0, "Transports away. Walker one, you land at the city gate. Destroy the two guns that cover it.",
+    { K_SERIALS, 0, 0, guns_gate, 2, 0, "Walkers on the ground. Walker one, take the lead. Destroy the two guns that cover the gate.",
       "Gun destroyed. %d to go.", "The gate is open. Advance.", .goal = "Destroy the two guns that cover the gate." },
-    { K_SERIALS, 0, 0, guns_plaza, 3, 0, "Three more guns cover the plaza. Follow the avenue and silence them. Watch for infantry.",
-      "Gun destroyed. %d to go.", "Their guns are silent.", .goal = "Destroy the three guns on the plaza." },
-    { K_WAIT, 0, 90, 0, 0, 0, "They are coming back for the plaza. Hold it until the column is through.", 0, "The plaza is ours. The column is moving up.",
-      0, 11600.0f, 6300.0f, 130.0f, .goal = "Hold the plaza." },
-    { K_REACH, 0, 0, 0, 0, 0, "One last street, walker one. Clear the way to the north road.", 0, "North road reached. The city has fallen. Well done, walker one.",
-      0, 11800.0f, 6700.0f, 50.0f, .goal = "Reach the north road." },
+    { K_SERIALS, 0, 0, flak, 3, 0, "Anti-aircraft batteries ahead. They are tearing our TIE Fighters apart. Destroy all three.",
+      "Battery destroyed. %d to go.", "The batteries are silent. Our fighters own the sky.", .goal = "Destroy the three anti-aircraft batteries to protect the TIE Fighters." },
+    { K_REACH, 0, 0, 0, 0, 0, "Push on through the streets to the north square. The infantry is right behind you.", 0, "North square reached. Dig in, walker one.",
+      0, 11800.0f, 6850.0f, 45.0f, .goal = "Reach the north square." },
+    { K_WAIT, 0, 75, 0, 0, 0, "They are coming back for the square. Hold it until the column is through.", 0, "The square is ours. The city has fallen. Well done, walker one.",
+      0, 11800.0f, 6870.0f, 110.0f, .goal = "Hold the north square." },
 };
 static const ds_phase_t ph_furball[] = {
     { K_TYPE_PLAYER, 124, 6, 0, 0, 0, "Rebel fighters have the squadron pinned over the desert. Shoot down six X-wings, and keep moving: they shoot back.",
@@ -404,17 +416,21 @@ static const struct ds_edit ed_furball[] = {
  * finish them before the player gets there. In a mission they wait for the
  * player and take a few hits. */
 static const struct ds_edit ed_ground_assault[] = {
-    { 80, -1, 1, 120, 1 }, { 68, -1, 1, 120, 1 }, { 87, -1, 1, 20 }, { 142, -1, 1, 0 },
+    { 80, -1, 1, 120, 1 }, { 68, -1, 1, 120, 1 }, { 142, -1, 1, 0 }, { 186, -1, 0, 900 }, { 124, -1, 0, 40, 1 }, { 138, -1, 0, 30000 },
 };
 static const struct ds_stage st_ground_assault[] = {
-    { 3, 0, 0 }, { G_LOADER, 0, 0 }, { G_LOADER + 1, 0, 0 }, { G_LOADER + 2, 0, 0 }, { 689, 0, 0 },     /* the landing */
-    { 6, -1, 0 }, { 7, -1, 0 },                 /* the prototype's two parked walkers */
-    { 8, 2, 12 }, { 9, 2, 12 }, { 10, 2, 40 }, { 11, 2, 40 },       /* its A-wings: two pairs for the counter-attack, the others stay away */
+    { 3, 0, 0 }, { G_LOADER, 0, 0 }, { G_LOADER + 1, 0, 0 }, { G_LOADER + 2, 0, 0 }, { G_LOADER + 3, 0, 0 }, { G_LOADER + 4, 0, 0 }, { 689, 0, 0 },     /* the landings */
+    { 6, -1, 0 }, { 7, -1, 0 }, { G_WALKER, -1, 0 }, { G_WALKER + 1, -1, 0 },       /* the other walkers: drops_tick() */
+    { 8, 3, 12 }, { 9, 3, 12 }, { 10, 3, 40 }, { 11, 3, 40 },       /* its A-wings: two pairs for the counter-attack, the others stay away */
     { 12, -1, 0 }, { 13, -1, 0 }, { 14, -1, 0 }, { 15, -1, 0 }, { 16, -1, 0 }, { 17, -1, 0 }, { 18, -1, 0 }, { 19, -1, 0 }, { 20, -1, 0 }, { 21, -1, 0 }, { 22, -1, 0 },
-    { G_GUN, 0, 0.5f }, { G_GUN + 1, 0, 0.5f }, { G_GUN + 2, 0, 0.5f }, { G_GUN + 3, 0, 0.5f }, { G_GUN + 4, 0, 0.5f },
-    { G_SQUAD, 0, 0.5f }, { G_SQUAD + 1, 0, 0.5f }, { G_SQUAD + 2, 1, 0 }, { G_SQUAD + 3, 1, 0 }, { G_SQUAD + 4, 1, 25 }, { G_SQUAD + 5, 1, 25 },
-    { G_SQUAD + 6, 2, 2 }, { G_SQUAD + 7, 2, 2 }, { G_SQUAD + 8, 2, 30 }, { G_SQUAD + 9, 2, 30 }, { G_SQUAD + 10, 2, 58 }, { G_SQUAD + 11, 2, 58 },
-    { G_SQUAD + 12, 3, 0 }, { G_SQUAD + 13, 3, 0 },
+    { G_GUN, 0, 0.5f }, { G_GUN + 1, 0, 0.5f }, { G_GUN + 2, 1, 0 }, { G_GUN + 3, 1, 0 }, { G_GUN + 4, 2, 0 },
+    { G_FLAK, 0, 0 }, { G_FLAK + 1, 0, 0 }, { G_FLAK + 2, 0, 0 },
+    { G_TIE + 0, 0, 0 }, { G_TIE + 1, 0, 0 }, { G_TIE + 2, 0, 0 }, { G_TIE + 3, 0, 0 }, { G_TIE + 4, 0, 0 }, { G_TIE + 5, 0, 0 },
+    { G_XWING + 0, 0, 0 }, { G_XWING + 1, 0, 0 }, { G_XWING + 2, 0, 0 }, { G_XWING + 3, 0, 0 },
+    { G_SQUAD + 0, 0, 0.5f }, { G_SQUAD + 1, 0, 0.5f }, { G_SQUAD + 2, 1, 0 }, { G_SQUAD + 3, 1, 0 }, { G_SQUAD + 4, 1, 6 }, { G_SQUAD + 5, 1, 6 }, { G_SQUAD + 6, 1, 12 },
+    { G_SQUAD + 7, 1, 12 }, { G_SQUAD + 8, 1, 18 }, { G_SQUAD + 9, 1, 18 }, { G_SQUAD + 10, 2, 0 }, { G_SQUAD + 11, 2, 0 }, { G_SQUAD + 12, 2, 10 }, { G_SQUAD + 13, 2, 10 },
+    { G_SQUAD + 14, 3, 2 }, { G_SQUAD + 15, 3, 2 }, { G_SQUAD + 16, 3, 24 }, { G_SQUAD + 17, 3, 24 }, { G_SQUAD + 18, 3, 46 }, { G_SQUAD + 19, 3, 46 },
+    { G_TROOPERS, 0, 0.5f }, { G_TROOPERS + 1, 0, 0.5f }, { G_TROOPERS + 2, 0, 1.5f },
 };
 static const struct ds_poke pk_ground_assault[] = {
     PF(689, 0x10, LAND_X - 60), PF(689, 0x14, 760.0f), PF(689, 0x18, LAND_Z - 1750),
@@ -429,8 +445,8 @@ static const struct ds_edit ed_first_strike[] = {
 static const ds_mission_t missions[] = {
     { "FIRST STRIKE",    "Blind the city and close the sky above it",       0, -1, "",              "First Strike",
       ph_first_strike, 3, 300, 400, 540,  15, 13, 11,  2, ed_first_strike, 4, pk_first_strike, sizeof pk_first_strike / sizeof pk_first_strike[0], st_first_strike, sizeof st_first_strike / sizeof st_first_strike[0], 0, 10 },
-    { "GROUND ASSAULT",  "Break through the gate and take the plaza",      1, -1, "prototype01:2", "Ground Assault",
-      ph_ground_assault, 4,  330, 420, 540,  30, 20, 8,  2, ed_ground_assault, 4, pk_ground_assault, 6, st_ground_assault, sizeof st_ground_assault / sizeof st_ground_assault[0], 400 },
+    { "GROUND ASSAULT",  "Silence the anti-aircraft guns and take the city",      1, -1, "prototype01:2", "Ground Assault",
+      ph_ground_assault, 4,  390, 500, 640,  40, 25, 10,  2, ed_ground_assault, sizeof ed_ground_assault / sizeof ed_ground_assault[0], pk_ground_assault, sizeof pk_ground_assault / sizeof pk_ground_assault[0], st_ground_assault, sizeof st_ground_assault / sizeof st_ground_assault[0], 400 },
     { "FURBALL AT DUSK", "Break the Rebel counter-attack",                  3, 11, "prototype01:4", "Furball at Dusk",
       ph_furball, 2,      240, 330, 480,  16, 12, 10,  2, ed_furball, 5, 0, 0, 0, 0, 200 },
     { "NIGHT HUNT",      "Cut the Rebel supply line over the dunes",        4, 14, "prototype01:5", "Night Hunt",
@@ -735,7 +751,7 @@ static void rec_set_wait(uint32_t rec, const void *arg)
     if (w) MEM32(w) = *(const uint32_t *)arg;
 }
 
-static void convoy_paths(void);
+static void convoy_paths(void), street_paths(void);
 float ds_ground_under(float x, float z);
 /* From the wrapper of sub_000F2850, which has just listed the level's records
  * and created nothing yet. */
@@ -762,7 +778,7 @@ void ds_campaign_world(void)
             M.staged[i] = (unsigned char)now_;
         }
         CLOG("level records: %d changed, %d staged", m->npokes, m->nstage);
-        if (M.id == 0) convoy_paths();
+        if (M.id == 0) convoy_paths(); else if (M.id == 1) street_paths();
     }
     {   /* DS_POKE="serial:hexoffset:f|u:value;..." : more changes, for experiments */
         const char *e = getenv("DS_POKE"); char buf[512], *t;
@@ -784,9 +800,9 @@ void ds_campaign_world(void)
 static void stage_tick(const ds_mission_t *m, float now)
 {
     static const uint32_t zero = 0; static int wave; int i;
-    if (M.id != 1 || M.phase != 2) wave = 0;            /* Ground Assault: the counter-attack comes in three waves */
-    else if (wave == 0 && now - M.t_phase > 30) { wave = 1; radio("Second wave, coming in from the side streets.", now); }
-    else if (wave == 1 && now - M.t_phase > 58) { wave = 2; radio("Last wave. Hold on, walker one, the column is close.", now); }
+    if (M.id != 1 || M.phase != 3) wave = 0;            /* Ground Assault: the counter-attack comes in three waves */
+    else if (wave == 0 && now - M.t_phase > 24) { wave = 1; radio("Second wave, coming in from the side streets.", now); }
+    else if (wave == 1 && now - M.t_phase > 46) { wave = 2; radio("Last wave. Hold on, walker one, the column is close.", now); }
     for (i = 0; i < m->nstage && i < (int)sizeof M.staged; i++) {
         const struct ds_stage *g = &m->stage[i];
         if (M.staged[i] || g->phase < 0) continue;
@@ -957,6 +973,10 @@ extern void xbox_PadOverride(int on, unsigned digital, const unsigned char *anal
 static void test_tick(float now)
 {
     if (getenv("DS_TEST_CAM")) ds_cut_active = 1;
+    {   /* A burn mark re-draws whole squares of the ground with a second texture, and comes out as a black square here: left out. */
+        static int on = -1; if (on < 0) on = getenv("DS_GROUND_SCORCH") != NULL;
+        if (!on) MEM8(0x9A8E9C) = 0;
+    }
     static ds_ent_t e[3000]; static float next_list; static int setup;
     uint32_t player = 0, o; int n = -1, i, k, tried;
     if (!setup) { setup = 1; test_setup(); }
@@ -1125,6 +1145,7 @@ static void probe_tick(float now, uint32_t player)
  * right, stick up (positive) pushes the nose down, A fires. */
 extern volatile int ds_pad_direct;       /* ds_fixes.c */
 extern uint32_t ds_atst;               /* the AT-ST the player walks, 0 = none (ds_fixes.c) */
+static float street_at(float d, float *x, float *z), street_near(float x, float z);
 static int bot_types[16], bot_nt, bot_serials[32], bot_ns, bot_mission, bot_setup;
 static float bot_speed = 900.0f;        /* a laser bolt, units a second (DS_TEST_BOT_BOLT) */
 static float bot_dead = 9000.0f;        /* stick dead zone to clear (DS_TEST_BOT_DEAD) */
@@ -1290,7 +1311,7 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
         turret_tick(now, e, n, player, types, nt, serials, ns, 0);
         return;
     }
-    if (ds_atst && reach && M.id == 1 && M.phase == 2 && fabsf(MEMF(player + 0x88) - px) < 45 && fabsf(MEMF(player + 0x90) - pz) < 45) reach = 0;   /* holding the plaza: fight */
+    if (ds_atst && reach && M.id == 1 && M.phase == 3 && fabsf(MEMF(player + 0x88) - px) < 45 && fabsf(MEMF(player + 0x90) - pz) < 45) reach = 0;   /* holding the plaza: fight */
     if (ds_atst && !reach && !ns) { types[0] = 142; types[1] = 80; types[2] = 87; nt = 3; idle = 0; }        /* whoever is in the street */
     for (k = 0; k < 3; k++) { p[k] = MEMF(player + 0x88 + 4 * k); L[k] = MEMF(player + 0x64 + 4 * k); U[k] = MEMF(player + 0x70 + 4 * k); F[k] = MEMF(player + 0x7C + 4 * k); }
     h = p[1] - ds_ground_under(p[0], p[2]);
@@ -1360,6 +1381,15 @@ static void bot_tick(float now, ds_ent_t *e, int n, uint32_t player)
             dist = sqrtf(tx * tx + tz * tz);
             c = atan2f(tx * L[0] + tz * L[2], tx * F[0] + tz * F[2]);
             ay = atan2f(ty, dist) - asinf(F[1]);
+        }
+        if (M.id == 1) {        /* through the streets: along their middle while the target is round a corner */
+            static uint32_t foe; static float seen; uint32_t o = best >= 0 ? e[best].obj : 0; float wx, wz, tx, tz, goal, here = street_near(p[0], p[2]);
+            if (o != foe || now < seen) { foe = o; seen = now; }
+            goal = o ? street_near(MEMF(o + 0x88), MEMF(o + 0x90)) : street_near(px, pz);
+            if (fabsf(goal - here) > (o ? now - seen > 7 && e[best].type == 142 ? 20 : 75 : 40)) {
+                street_at(here + (goal > here ? 26 : -26), &wx, &wz);
+                tx = wx - p[0]; tz = wz - p[2]; c = atan2f(tx * L[0] + tz * L[2], tx * F[0] + tz * F[2]); ay = -asinf(F[1]); dist = 500; reach = 1;
+            }
         }
         rx = fabsf(c) < 0.02f ? 0 : (int)((c < 0 ? 1.0f : -1.0f) * (15000.0f + fabsf(c) * 40000.0f)); if (rx > 32767) rx = 32767; if (rx < -32767) rx = -32767;
         ry = fabsf(ay) < 0.02f ? 0 : (int)((ay > 0 ? 1.0f : -1.0f) * (15000.0f + fabsf(ay) * 30000.0f)); if (ry > 32767) ry = 32767; if (ry < -32767) ry = -32767;
@@ -1485,7 +1515,7 @@ int ds_campaign_player_dmg(uint32_t attacker, int kind, int dmg)
     if (m->team && (int)MEM32(attacker + 0xD0) == m->team && (kind == 1 || kind == 2 || kind == 3)) return 0;
     if (M.id == 0 && kind != 1 && dmg > 1) dmg = (dmg + 1) / 2;          /* First Strike forgives: walls, blasts and wrecks hurt half as much */
     if (M.id == 1) {        /* Ground Assault: a walker cannot dodge, and dozens of guns see it */
-        int t = ds_object_type(attacker, &serial), pct = t == 80 || t == 68 ? 90 : t == 142 || t == 87 ? 200 : t == 122 ? 30 : 60;
+        int t = ds_object_type(attacker, &serial), pct = t == 80 ? 60 : t == 68 ? 50 : t == 142 ? 200 : t == 122 ? 30 : t == 124 ? 10 : 60;
         dmg = (dmg * pct + 50) / 100; return dmg < 1 ? 1 : dmg;
     }
     if (m->xwing_pct && kind == 1 && ds_object_type(attacker, &serial) == 124) { dmg = dmg * (M.id == 0 && serial >= ESCORT_FIRST && serial < ESCORT_FIRST + ESCORTS ? 25 : m->xwing_pct) / 100; if (dmg < 1) dmg = 1; }
@@ -1798,7 +1828,7 @@ static int cut_pick(void)
     return 1;
 }
 #define LANDING (M.id == 1 && M.phase == 0 && M.cut == 1)        /* Ground Assault opens on shots of its own: landing_tick() */
-#define SHOT_TIME (LANDING ? (M.cut_shot ? 11.0f : 7.0f) : M.cut == 2 ? 4.2f : 3.6f)
+#define SHOT_TIME (LANDING ? (M.cut_shot ? 13.0f : 7.0f) : M.cut == 2 ? 4.2f : 3.6f)
 static int cut_ready;                           /* the shot has its subject */
 static void cut_begin(int kind, float now)
 {
@@ -1853,13 +1883,18 @@ static int cut_tick(float now)
     return 1;
 }
 /* Where the picture's camera is and what it looks at. 0 = the game's own. */
-static void landing_camera(float *eye, float *at);
+static void landing_camera(float *eye, float *at), drop_boxes(void);
 int ds_cut_camera(float *eye, float *at)
 {
     float a, d, h, u, g; int k;
+    drop_boxes();
     {   /* DS_TEST_CAM="x,y,z,ax,ay,az", or "sNNN,dx,dy,dz": looking at level object NNN from there */
         static const char *c; static int asked; float v[6]; int s;
         if (!asked) { asked = 1; c = getenv("DS_TEST_CAM"); }
+        if (c && strchr(c, ';')) {              /* several, apart from ';': a second and a half each */
+            static unsigned n; const char *q = strchr(c, ';');
+            if (++n % 90 == 0) c = q + 1;
+        }
         if (c && sscanf(c, "s%d,%f,%f,%f", &s, v, v + 1, v + 2) == 4) {
             static ds_ent_t e[3000]; int i, n = ds_objects(e, 3000, 0);
             for (i = 0; i < n; i++) if ((int)e[i].serial == s || MEM32(e[i].obj) == (uint32_t)s) { for (k = 0; k < 3; k++) { at[k] = MEMF(e[i].obj + 0x88 + 4 * k); eye[k] = at[k] + v[k]; } return 1; }
@@ -1900,11 +1935,19 @@ int ds_cut_camera(float *eye, float *at)
  * calls any of this. First shot: four transports leave the Star Destroyer.
  * Second: the first one sets its box down on the player's walker, leaves, and
  * the box opens. */
-static struct { int ready, dropped, landed; float ground, y, d[3]; } L;
 #define L_SCALE 0.36f            /* of the transport beside the walker: the model is far too big for it */
-static uint32_t L_box;
+static struct { int ready; float y, d[3]; } L;
+/* Who sets down which walker, where and when. The first three open the
+ * mission, side by side; the two others come while it goes on. walker 0 = the player's. */
+static struct drop { int loader, walker; float x, z, after; int path; float from; int on, let, landed, out; float t, ground; uint32_t box; } drop[5] = {
+    { 3, 0, LAND_X, LAND_Z, 0 },
+    { G_LOADER, 6, LAND_X - 15, LAND_Z + 1, 0.7f, 699, 0.0f },
+    { G_LOADER + 1, 7, LAND_X + 15, LAND_Z + 1, 1.3f, 700, 0.0f },
+    { G_LOADER + 3, G_WALKER, 11566, 6195, 0, 699, 0.47f },
+    { G_LOADER + 4, G_WALKER + 1, 11800, 6885, 0, 700, 0.95f },
+};
 static float smooth(float u) { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); }
-static float landing_height(float t)            /* the first transport above its place on the ground, second shot */
+static float landing_height(float t)            /* a transport above its place on the ground */
 {
     /* the game holds it about this high above the ground */
     return t < 4.2f ? 34 + 70 * (1 - smooth(t / 4.2f)) : t < 5.0f ? 34 : 34 + 9 * (t - 5.0f) * (t - 5.0f);
@@ -1913,75 +1956,358 @@ static void landing_lead(float t, float *p)     /* the first transport under the
 {
     p[0] = L.d[0]; p[1] = L.d[1] - 330 - 14 * t; p[2] = L.d[2] + 60 + 30 * t;
 }
-static void landing_box(void)                   /* called after the game has moved it: its own code gives it its full size back */
+/* The narrow streets hide most of the city, and the game drew it all the same:
+ * every house in front of the camera, whatever stands before it. Here a house
+ * that lies whole behind the solid part of one other house is left out. The
+ * solid parts are boxes that fit inside each model (measured on its triangles);
+ * the shadow of a box is convex, so a house is hidden when the eight corners of
+ * its own box are. DS_DRAW_HIDDEN=1 draws everything. */
+static const struct house_model { float x0, y0, z0, x1, y1, z1, sx, sz, sy; } house_model[7] = {      /* the model's extent; its solid box: half width, half depth, top */
+    { 0 }, { -26.4f, -39.4f, -26.4f, 26.4f, 40.0f, 26.4f, 21.9f, 21.9f, 14.5f }, { -32.1f, -16.1f, -24.0f, 32.1f, 16.1f, 24.0f, 26.7f, 13.9f, 8.8f }, { 0 },
+    { -34.6f, -22.5f, -43.2f, 34.6f, 22.5f, 43.2f, 23.7f, 34.0f, 10.0f }, { -21.4f, -14.2f, -20.1f, 21.4f, 14.2f, 20.1f, 10.1f, 17.5f, 0.7f }, { -23.2f, -12.2f, -21.9f, 23.2f, 13.0f, 21.9f, 8.8f, 15.9f, 2.5f },
+};
+#define HOUSES 2048                             /* a power of two, well above the 732 */
+static struct house { uint32_t obj, vt; int model; unsigned frame; int hidden; } house[HOUSES];
+static unsigned short house_list[HOUSES]; static int house_n;
+extern float ds_eye[3]; extern unsigned ds_eye_frame;
+static struct house *house_of(uint32_t o)
 {
-    extern void sub_000B2710(void), sub_002F15B0(void), sub_001AE900(void), sub_001AF130(void); uint32_t b; int j, k; float g;
-    if (!L_box || !L.dropped || !M.cut_shot) return;
-    b = ds_call(sub_000B2710, L_box, 0, 0, 0);
-    if (b < 0x10000 || MEM32(b) != 0x57E234) return;
-    for (k = 0; k < 3; k++) {
-        uint32_t r = b + 0x64 + 12 * k; 
-        for (j = 0; j < 3; j++) MEMF(r + 4 * j) = j == k ? L_SCALE : 0;
+    unsigned h = (o >> 4) * 2654435761u >> 21;
+    while (house[h].obj && house[h].obj != o) h = (h + 1) & (HOUSES - 1);
+    return &house[h];
+}
+static void house_find(const ds_ent_t *e, int n)        /* the houses among the live objects, and which model each is */
+{
+    static const char name[] = "flttatooinebuilding"; uint32_t recs, tab = rec_table(&recs), i, k; static uint32_t by[8192]; int j;
+    if (!tab) return;
+    memset(house, 0, sizeof house); memset(by, 0, sizeof by); house_n = 0;
+    for (i = 0; i < recs; i++) { uint32_t r = MEM32(tab + 4 * i); if (r > 0x10000 && MEM16(r) == 252 && MEM32(r + 4) < 8192) by[MEM32(r + 4)] = r; }
+    for (j = 0; j < n && house_n < HOUSES / 2; j++) {
+        uint32_t r = e[j].type == 252 && e[j].serial < 8192 ? by[e[j].serial] : 0; struct house *h; int m = 0;
+        if (!r) continue;
+        for (k = 0x40; k < 0x300 && !m; k++) { for (i = 0; i < sizeof name - 1 && MEM8(r + k + i) == (uint8_t)name[i]; i++) ; if (i == sizeof name - 1) m = (MEM8(r + k + i) - '0') * 100 + (MEM8(r + k + i + 1) - '0') * 10 + MEM8(r + k + i + 2) - '0'; }
+        if (m < 1 || m > 6 || house_model[m].sx == 0) continue;
+        h = house_of(e[j].obj); if (h->obj) continue;
+        h->obj = e[j].obj; h->vt = MEM32(h->obj); h->model = m; house_list[house_n++] = (unsigned short)(h - house);
     }
-    MEM32(b + 0xA8) |= 0x40;                    /* it has moved: its parts follow */
-    g = L.ground + 1.6f; MEMF(b + 0x88) = LAND_X; MEMF(b + 0x90) = LAND_Z - 3;
-    { float f = M.cut_t - 4.4f, y = L.ground + 23.5f - 16 * f * f; MEMF(b + 0x8C) = y > g ? y : g;
-      if (y <= g && !L.landed) { L.landed = 1; ds_call(sub_002F15B0, b, 0x57E774, 0, 0); ds_call(sub_001AE900, b + 0x184, 0, 0, 0); } }
-    {   uint32_t a[2]; float v = smooth((M.cut_t - 6.6f) / 1.8f); 
-        a[0] = 0; memcpy(&a[1], &v, 4);
-        ds_call(sub_001AF130, b + 0x184, 0, 2, a); }
+    CLOG("%d houses can hide one another", house_n);
+}
+static void house_local(const struct house *h, const float *p, float *q)
+{
+    uint32_t m = h->obj + 0xF4; float d[3]; int j;
+    d[0] = p[0] - MEMF(m + 12); d[1] = p[1] - MEMF(h->obj + 0x110); d[2] = p[2] - MEMF(m + 44);
+    for (j = 0; j < 3; j++) q[j] = MEMF(m + 4 * j) * d[0] + MEMF(m + 16 + 4 * j) * d[1] + MEMF(m + 32 + 4 * j) * d[2];
+}
+static int house_hidden(struct house *h)
+{
+    static unsigned short near_[64]; static int near_n; static unsigned near_frame; const struct house_model *a = &house_model[h->model]; float c[8][3], d; int i, j, k;
+    if (h->frame == ds_eye_frame) return h->hidden;
+    h->frame = ds_eye_frame; h->hidden = 0;
+    if (near_frame != ds_eye_frame) {           /* what may hide something: the houses around the camera */
+        near_frame = ds_eye_frame; near_n = 0;
+        for (i = 0; i < house_n && near_n < 64; i++) {
+            struct house *b = &house[house_list[i]]; float x = MEMF(b->obj + 0x100) - ds_eye[0], z = MEMF(b->obj + 0x120) - ds_eye[2];
+            if (x * x + z * z < 220 * 220) near_[near_n++] = house_list[i];
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        float p[3] = { i & 1 ? a->x1 + 4 : a->x0 - 4, i & 2 ? a->y1 + 10 : a->y0, i & 4 ? a->z1 + 4 : a->z0 - 4 }; uint32_t m = h->obj + 0xF4;     /* with some room to spare */
+        for (k = 0; k < 3; k++) c[i][k] = (k == 1 ? MEMF(h->obj + 0x110) : MEMF(m + 16 * k + 12)) + MEMF(m + 16 * k) * p[0] + MEMF(m + 16 * k + 4) * p[1] + MEMF(m + 16 * k + 8) * p[2];
+    }
+    d = hypotf(MEMF(h->obj + 0x100) - ds_eye[0], MEMF(h->obj + 0x120) - ds_eye[2]);
+    if (d < 70) return 0;                       /* the walls around the player stop the walker when they are drawn */
+    for (j = 0; j < near_n; j++) {
+        struct house *b = &house[near_[j]]; const struct house_model *s = &house_model[b->model]; float e[3];
+        if (b == h || b->vt != MEM32(b->obj)) continue;
+        if (hypotf(MEMF(b->obj + 0x100) - ds_eye[0], MEMF(b->obj + 0x120) - ds_eye[2]) > d) continue;
+        house_local(b, ds_eye, e);
+        for (i = 0; i < 8; i++) {               /* from the eye to each corner: through the box? */
+            float q[3], lo = 0, hi = 1, x0[3], x1[3];
+            x0[0] = -s->sx + 1; x1[0] = s->sx - 1; x0[1] = -60; x1[1] = s->sy;       /* down to the ground: arcades count as walls */ x0[2] = -s->sz + 1; x1[2] = s->sz - 1;
+            house_local(b, c[7 - i], q);        /* the top corners first */
+            for (k = 0; k < 3; k++) {
+                float v = q[k] - e[k], t0, t1;
+                if (fabsf(v) < 1e-4f) { if (e[k] < x0[k] || e[k] > x1[k]) hi = -1; continue; }
+                t0 = (x0[k] - e[k]) / v; t1 = (x1[k] - e[k]) / v; if (t0 > t1) { float w = t0; t0 = t1; t1 = w; }
+                if (t0 > lo) lo = t0; if (t1 < hi) hi = t1;
+            }
+            if (lo >= hi) break;
+        }
+        if (i == 8) return h->hidden = 1;
+    }
+    return 0;
+}
+/* sub_000C6FF0(ecx = an object, its model, the pass) draws an object with the
+ * matrix at +0xF4. The walkers that are not the player's (class at 0x55208C)
+ * are another, far larger model: they are drawn as large as the player's. */
+#define ALLY(o) (MEM32(o) == 0x55208C)
+#define ALLY_SCALE 0.42f
+#define BOX_LIFT 3.4f
+extern void sub_000C6FF0_orig(void);
+#define AIR (6 + 4)
+#define NO_SHADOW (AIR + 5)
+static uint32_t no_shadow[NO_SHADOW];            /* the fighters, then the five transports while they are out of sight */
+void sub_000C6FF0(void)
+{
+    uint32_t o = g_ecx; float keep[9]; int k, j;
+    if (M.id == 1 && o == ds_player_body && M.cut == 1 && M.phase == 0 && M.cut_shot) {      /* in its box: on the floor of it, not under it */
+        float y = MEMF(o + 0x110);
+        MEMF(o + 0x110) = y + BOX_LIFT; sub_000C6FF0_orig(); MEMF(o + 0x110) = y; return;
+    }
+    if (M.id == 1)                              /* each shadow is a picture of its own: none for the fighters, far above the roofs; nothing at all for a transport that is away */
+        for (k = 0; k < NO_SHADOW; k++) if (no_shadow[k] == o && (k >= AIR || !MEM32(g_esp + 4))) { g_esp += 12; return; }
+    if (M.id == 1 && house_n && o > 0x10000) {
+        static int all = -1; struct house *h = house_of(o);
+        if (all < 0) all = getenv("DS_DRAW_HIDDEN") != NULL;
+        if (h->obj && h->vt == MEM32(o)) {
+            if (!all && house_hidden(h)) { g_esp += 12; return; }
+            sub_000C6FF0_orig();
+            return;
+        }
+    }
+    if (M.id != 1 || o < 0x10000 || !ALLY(o)) { sub_000C6FF0_orig(); return; }
+    for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) { uint32_t a = o + 0xF4 + 16 * k + 4 * j; keep[3 * k + j] = MEMF(a); MEMF(a) *= ALLY_SCALE; }
+    sub_000C6FF0_orig();
+    for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) MEMF(o + 0xF4 + 16 * k + 4 * j) = keep[3 * k + j];
+}
+static void drop_boxes(void)                    /* called after the game has moved them: its own code gives them their full size back */
+{
+    extern void sub_000B2710(void), sub_002F15B0(void), sub_001AE900(void), sub_001AF130(void); uint32_t b; int i, j, k; float g;
+    if (M.id != 1) return;
+    for (i = 0; i < 5; i++) {
+        struct drop *d = &drop[i];
+        if (!d->box || !d->let || !d->on) continue;
+        b = ds_call(sub_000B2710, d->box, 0, 0, 0);
+        if (b < 0x10000 || MEM32(b) != 0x57E234) continue;
+        for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) MEMF(b + 0x64 + 12 * k + 4 * j) = j == k ? L_SCALE : 0;
+        MEM32(b + 0xA8) |= 0x40;                /* it has moved: its parts follow */
+        g = d->ground + 4.4f * L_SCALE; MEMF(b + 0x88) = d->x; MEMF(b + 0x90) = d->z - 3;
+        {   float f = d->t - 4.4f, y = d->ground + 34 - 29 * L_SCALE - 16 * f * f, away = d->t - 15; MEMF(b + 0x8C) = y > g ? y : away > 0 ? g - 4 * away : g;     /* much later it is gone, into the sand */
+            if (y <= g && !d->landed) { d->landed = 1; ds_call(sub_002F15B0, b, 0x57E774, 0, 0); ds_call(sub_001AE900, b + 0x184, 0, 0, 0); } }
+        {   uint32_t a[2]; float v = smooth((d->t - 6.6f) / 1.8f);
+            a[0] = 0; memcpy(&a[1], &v, 4);
+            ds_call(sub_001AF130, b + 0x184, 0, 2, a); }
+        if (d->t > 24) { d->on = 0; MEMF(b + 0x8C) = 9000; }
+    }
 }
 static void landing_camera(float *eye, float *at)
 {
     float t = M.cut_t, g;
-    landing_box();
     if (!M.cut_shot) {
         landing_lead(t, at);
         eye[0] = at[0] + 170 - 10 * t; eye[1] = at[1] - 80; eye[2] = at[2] + 330 - 12 * t;
         at[1] += 45;
     } else {
-        float u = smooth((t - 4.4f) / 1.4f), w = smooth((t - 6.2f) / 3.5f);       /* down with the box, then in on the open door */
-        at[0] = LAND_X; at[1] = L.ground + (landing_height(t < 4.4f ? t : 4.4f) - 6) * (1 - u) + 6 * u; at[2] = LAND_Z;
-        eye[0] = LAND_X + 30 - 22 * w; eye[1] = L.ground + 9 - 2 * w; eye[2] = LAND_Z + 52 - 26 * w;
+        float u = smooth((t - 4.6f) / 1.6f), w = smooth((t - 7.2f) / 4.6f); g = drop[0].ground;       /* down with the boxes, then in on the open doors */
+        at[0] = LAND_X; at[1] = g + (landing_height(t < 4.4f ? t : 4.4f) - 4) * (1 - u) + 7 * u; at[2] = LAND_Z - 6;
+        eye[0] = LAND_X + 30 - 25 * w; eye[1] = g + 8 - 2 * w; eye[2] = LAND_Z + 56 - 25 * w;
     }
     g = ds_ground_under(eye[0], eye[2]) + 2; if (eye[1] < g) eye[1] = g;
 }
+static void rec_path_from(uint32_t rec, const void *arg) { MEM32(rec + 0x94) = (uint32_t)((const struct drop *)arg)->path; MEMF(rec + 0xAC) = ((const struct drop *)arg)->from; }
 static void landing_tick(float now)
 {
-    extern void sub_000B2710(void);
+    extern void sub_000B2710(void), sub_002F15E0(void); static const uint32_t zero = 0;
     static const float slot[4][3] = { { 0, 0, 0 }, { 95, 22, -70 }, { -95, 26, -90 }, { 10, 55, -190 } };
-    static ds_ent_t e[3000]; static float next; static int was; uint32_t pl = 0; int i, j, k, n; float sc = M.cut_shot ? L_SCALE : 1; int on = LANDING && cut_ready;
+    static ds_ent_t e[3000]; static float last; static int was, phase; uint32_t pl = 0; int i, j, k, n, on = LANDING && cut_ready; float dt = now - last;
     if (M.id != 1) return;
-    if (!on && !was && (now < next && next - now < 2)) return;     /* was: the box goes at once, the camera is in it */
-    was = on; next = now + 0.5f;
+    last = now; if (dt < 0 || dt > 0.5f) dt = 0;
     n = ds_objects(e, 3000, &pl);
-    if (on && !L.ready && pl) { L.ready = 1; L.d[0] = 13240; L.d[1] = 1749; L.d[2] = 2454; L.y = MEMF(pl + 0x8C); L.ground = L.y - 1.8f; }
-    for (i = 0; i < n; i++) {
-        uint32_t o = e[i].obj, box; float p[3];
-        if (e[i].type == 52 && on && e[i].serial == 689) for (j = 0; j < 3; j++) L.d[j] = MEMF(o + 0x88 + 4 * j);
-        if (e[i].type != 194) continue;
-        k = e[i].serial == 3 ? 0 : (int)e[i].serial - G_LOADER + 1;
-        if (k < 0 || k > 3) continue;
-        box = MEM32(o + 0x358);
-        if (box != 0xFFFFFFFFu) { box = ds_call(sub_000B2710, box, 0, 0, 0); if (box > 0x10000) { MEM32(box + 0xD4) = 30000; if (!k) L_box = MEM32(o + 0x358); } MEM32(o + 0xD4) = 30000; }
-        if (on && !M.cut_shot) {
-            landing_lead(M.cut_t, p); for (j = 0; j < 3; j++) p[j] += slot[k][j]; p[1] += 2 * sinf(1.3f * M.cut_t + 1.9f * k);
-        } else if (on && !k) {
-            p[0] = LAND_X; p[1] = L.ground + landing_height(M.cut_t); p[2] = LAND_Z + (M.cut_t > 5.0f ? -5 * (M.cut_t - 5.0f) * (M.cut_t - 5.0f) : 0);
-            if (M.cut_t >= 4.4f && !L.dropped) {             /* sub_001AFAC0 without its physics, which give the box its full size back */
-                extern void sub_002F15E0(void);
-                L.dropped = 1; MEM32(o + 0x358) = 0xFFFFFFFFu; MEMF(o + 0x364) = MEMF(0x512E4C);
-                if (box > 0x10000) ds_call(sub_002F15E0, box, 0x57E444, 0, 0);
-                CLOG("the box is let go");
-            }
-        } else { p[0] = LAND_X; p[1] = 9000; p[2] = LAND_Z - 9000; }      /* gone */
-        for (j = 0; j < 3; j++) { MEMF(o + 0x88 + 4 * j) = p[j]; MEMF(o + 0x64 + 4 * j) = (j == 0) * sc; MEMF(o + 0x70 + 4 * j) = (j == 1) * sc; MEMF(o + 0x7C + 4 * j) = (j == 2) * sc; }
+    if (M.phase != phase) { phase = M.phase; }
+    if (on && !L.ready && pl) { L.ready = 1; L.d[0] = 13240; L.d[1] = 1749; L.d[2] = 2454; L.y = MEMF(pl + 0x8C); }
+    for (i = 0; i < n; i++) if (e[i].type == 52 && on && e[i].serial == 689) for (j = 0; j < 3; j++) L.d[j] = MEMF(e[i].obj + 0x88 + 4 * j);
+    /* the two that come later: one ahead of the player past the first battery, one to hold the north square */
+    if (pl && !M.cut) {
+        if (!drop[3].on && !drop[3].out && M.phase >= 1 && M.phase < 3 && MEMF(pl + 0x90) > 6030) { drop[3].on = 1; drop[3].t = 0; radio("Look up, walker one. Another walker is landing ahead of you.", now); }
+        if (!drop[4].on && !drop[4].out && M.phase == 3 && now - M.t_phase > 14) { drop[4].on = 1; drop[4].t = 0; radio("Reinforcements. A fresh walker is landing on the square.", now); }
     }
-    if (!on && L_box && L.dropped) {
-        uint32_t b = ds_call(sub_000B2710, L_box, 0, 0, 0);
+    for (k = 0; k < 5; k++) {
+        struct drop *d = &drop[k]; uint32_t o = 0, box; float p[3], sc = L_SCALE; int away = 0;
+        for (i = 0; i < n && !o; i++) if (e[i].type == 194 && (int)e[i].serial == d->loader) o = e[i].obj;
+        if (k < 3) {                            /* the opening: on the cutscene's clock; cut short, everything is where it would have been */
+            if (on && M.cut_shot) { d->on = 1; d->t = M.cut_t - d->after; if (d->t < 0) d->t = 0; }
+            else if (!on && !M.cut && M.phase == 0 && !d->out && M.state == S_RUN) { d->on = 1; d->let = 1; d->landed = 1; d->t = 12; if (!k) { d->on = 0; d->out = 1; } }
+            else if (!on && d->on) d->t += dt;
+        } else if (d->on) d->t += dt;
+        if (!d->let) { d->ground = ds_ground_under(d->x, d->z); if (!k && M.cut_shot) L.y = d->ground + 0.1f; }      /* the land is there in full only once the camera is near */
+        if (!o) continue;
+        box = MEM32(o + 0x358);
+        if (box != 0xFFFFFFFFu) { d->box = box; box = ds_call(sub_000B2710, box, 0, 0, 0); if (box > 0x10000) MEM32(box + 0xD4) = 30000; }
+        MEM32(o + 0xD4) = 30000;
+        if (on && !M.cut_shot && k < 4) {
+            sc = 1; landing_lead(M.cut_t, p); for (j = 0; j < 3; j++) p[j] += slot[k][j]; p[1] += 2 * sinf(1.3f * M.cut_t + 1.9f * k);
+        } else if (d->on && d->t < 14) {
+            p[0] = d->x; p[1] = d->ground + landing_height(d->t); p[2] = d->z + (d->t > 5.0f ? -5 * (d->t - 5.0f) * (d->t - 5.0f) : 0);
+        } else { p[0] = LAND_X; p[1] = 9000; p[2] = LAND_Z - 9000; away = 1; }      /* gone */
+        no_shadow[AIR + k] = away ? o : 0;
+        for (j = 0; j < 3; j++) { MEMF(o + 0x88 + 4 * j) = p[j]; MEMF(o + 0x64 + 4 * j) = (j == 0) * sc; MEMF(o + 0x70 + 4 * j) = (j == 1) * sc; MEMF(o + 0x7C + 4 * j) = (j == 2) * sc; }
+        if (d->on && (d->t >= 4.4f || d->let) && MEM32(o + 0x358) != 0xFFFFFFFFu) {     /* sub_001AFAC0 without its physics, which give the box its full size back */
+            d->let = 1; MEM32(o + 0x358) = 0xFFFFFFFFu; MEMF(o + 0x364) = MEMF(0x512E4C);
+            if (box > 0x10000 && d->t < 12) ds_call(sub_002F15E0, box, 0x57E444, 0, 0);
+            CLOG("transport %d lets its box go, ground %.1f (now %.1f)", d->loader, d->ground, ds_ground_under(d->x, d->z));
+        }
+        if (d->walker && d->on && d->t >= 7.9f && !d->out) {
+            d->out = 1;
+            rec_each(d->walker, rec_path_from, d); rec_each(d->walker, rec_set_wait, &zero);
+            CLOG("walker %d steps out", d->walker);
+        }
+    }
+    if (was && !on && drop[0].box) {            /* the player's box goes at once: the camera is in it */
+        uint32_t b = ds_call(sub_000B2710, drop[0].box, 0, 0, 0);
+        drop[0].on = 0; drop[0].out = 1;
         if (b > 0x10000 && MEM32(b) == 0x57E234) { MEMF(b + 0x8C) = 9000; MEM32(b + 0xA8) |= 0x40; }
     }
+    was = on; if (on && getenv("DS_DROPLOG")) { static int c; if (c++ % 40 == 0) fprintf(stderr, "[DROP] t %.1f player %.1f %.1f %.1f hold %.1f ground %.1f\n", M.cut_t, MEMF(pl + 0x88), MEMF(pl + 0x8C), MEMF(pl + 0x90), hold_pos[1], drop[0].ground); }
+    if (on && held_on) { hold_pos[0] = LAND_X; hold_pos[2] = LAND_Z - 1; }       /* the game had it a little further back at that moment */
     if (on && held_on) hold_pos[1] = L.y - (M.cut_shot && M.cut_t <= 5.4f && !ds_cut_skip ? 60 : 0);     /* under the sand until the box hides it; on the spot, for the camera's sake */
+}
+
+/* ---- the sky over the streets ---------------------------------------------
+ * Six TIE Fighters and four X-wings chase each other above the houses, for
+ * the eye: they are flown from here, round and round, and hurt nobody on the
+ * ground. While the anti-aircraft batteries stand they fire at the TIE
+ * Fighters, and bring one down now and then, three at most. */
+static uint32_t air_def[3], air_arg[3][6];      /* a bolt like the last one of: 0 = the player's walker, 1 = a Rebel gun */
+static float air_mid[2] = { 11500, 5680 };      /* they fight above the street, this far ahead of the player: the houses hide what is anywhere else */
+static float street_at(float d, float *x, float *z), street_near(float x, float z);
+static void air_point(int k, float t, float *p)
+{
+    /* crafts 0 to 3: TIE behind X-wing 6 to 9, on the same line; 4 and 5: a pair that flies up the street, over the player's head */
+    static const float R[5][2] = { { 110, 105 }, { 145, 95 }, { 95, 130 }, { 125, 150 }, { 75, 430 } }, H[5] = { 74, 84, 96, 88, 66 }, W[5] = { 0.78f, -0.70f, 0.72f, -0.62f, -0.26f };
+    int q = k < 4 ? k : k < 6 ? 4 : k - 6; float a;
+    if (k >= 6) t += 55.0f / (fabsf(W[q]) * 0.5f * (R[q][0] + R[q][1]));
+    a = W[q] * t + 1.7f * q;
+    p[0] = air_mid[0] + R[q][0] * cosf(a) + (q == 4 ? R[4][0] + (k == 5 ? 17 : 0) : 22 * sinf(1.1f * t + q));
+    p[2] = air_mid[1] + R[q][1] * sinf(a) + (q == 4 ? (k == 5 ? -16 : 0) : 20 * cosf(0.9f * t + 2 * q));
+    p[1] = -250 + H[q] + (q == 4 ? 5 : 14) * sinf(0.7f * t + 1.3f * q) + (k == 5 ? 5 : 0);
+}
+static void air_shot(uint32_t owner, const float *p, const float *dir, int kind)
+{
+    extern void sub_001EF8B0_orig(void); uint32_t sp = g_esp, m, a[6]; float r[3], l; int i;
+    if (!air_def[kind]) return;
+    l = sqrtf(dir[0] * dir[0] + dir[2] * dir[2]); if (l < 0.01f) return;
+    r[0] = dir[2] / l; r[1] = 0; r[2] = -dir[0] / l;
+    g_esp -= 0x40; m = g_esp;
+    for (i = 0; i < 3; i++) { MEMF(m + 4 * i) = r[i]; MEMF(m + 0x18 + 4 * i) = dir[i]; MEMF(m + 0x24 + 4 * i) = p[i]; }
+    MEMF(m + 0xC) = dir[1] * r[2] - dir[2] * r[1]; MEMF(m + 0x10) = dir[2] * r[0] - dir[0] * r[2]; MEMF(m + 0x14) = dir[0] * r[1] - dir[1] * r[0];
+    memcpy(a, air_arg[kind], sizeof a); a[0] = owner;
+    ds_call(sub_001EF8B0_orig, air_def[kind], m, 6, a);
+    g_esp = sp;
+}
+static void air_tick(float now)
+{
+    static ds_ent_t e[3000]; static float t, prev, next_loss, shot[AIR], fl[3], next_x; static int lost, lostx; uint32_t ob[AIR] = {0}, hd[AIR] = {0}, fk[3] = {0}, hf[3] = {0}, pl = 0; int i, k, j, n; float dt = now - prev;
+    if (M.id != 1 || M.state == S_WAIT) { lost = lostx = 0; next_loss = 0; prev = now; return; }
+    prev = now; if (dt < 0 || dt > 0.5f) dt = 0;
+    t += dt;
+    n = ds_objects(e, 3000, &pl);
+    if (pl) {
+        float x, z, w = dt * 0.5f; street_at(street_near(MEMF(pl + 0x88), MEMF(pl + 0x90)) + 260, &x, &z);
+        if (z < MEMF(pl + 0x90) + 220) z = MEMF(pl + 0x90) + 220; if (w > 1) w = 1;
+        if (fabsf(x - air_mid[0]) + fabsf(z - air_mid[1]) > 400) w = 1;
+        air_mid[0] += w * (x - air_mid[0]); air_mid[1] += w * (z - air_mid[1]);
+    }
+    for (i = 0; i < n; i++) {
+        uint32_t o = e[i].obj; int s = (int)e[i].serial, live = (int)MEM32(o + 0xD4) > 0 && !(MEM32(o + 0x13C) & 0x400000u);
+        if (!live || !e[i].handler) continue;
+        if (s >= G_FLAK && s < G_FLAK + 3) { fk[s - G_FLAK] = o; hf[s - G_FLAK] = e[i].handler; continue; }
+        k = s - G_TIE; if (k < 0 || k >= AIR || (e[i].type != 138 && e[i].type != 124)) continue;
+        ob[k] = o; hd[k] = e[i].handler;
+    }
+    if (!house_n) house_find(e, n);
+    for (k = 0; k < AIR; k++) no_shadow[k] = ob[k];
+    for (k = 0; k < AIR; k++) if (ob[k]) {
+        float p[3], a[3], b[3], f[3], r[3], u[3], l, bank; uint32_t o = ob[k];
+        air_point(k, t, p); air_point(k, t + 0.12f, a); air_point(k, t + 0.5f, b);
+        for (j = 0, l = 0; j < 3; j++) { f[j] = a[j] - p[j]; l += f[j] * f[j]; }
+        l = sqrtf(l); if (l < 0.01f) continue; for (j = 0; j < 3; j++) f[j] /= l;
+        l = sqrtf(f[0] * f[0] + f[2] * f[2]); r[0] = f[2] / l; r[1] = 0; r[2] = -f[0] / l;     /* left, as the game counts */
+        bank = ((b[0] - p[0]) * r[0] + (b[2] - p[2]) * r[2]) * 0.10f; if (bank > 1.1f) bank = 1.1f; if (bank < -1.1f) bank = -1.1f;
+        u[0] = f[1] * r[2] - f[2] * r[1]; u[1] = f[2] * r[0] - f[0] * r[2]; u[2] = f[0] * r[1] - f[1] * r[0];
+        for (j = 0; j < 3; j++) { float x = r[j], y = u[j]; r[j] = x * cosf(bank) - y * sinf(bank); u[j] = y * cosf(bank) + x * sinf(bank); }
+        for (j = 0; j < 3; j++) { MEMF(o + 0x88 + 4 * j) = p[j]; MEMF(o + 0x64 + 4 * j) = r[j]; MEMF(o + 0x70 + 4 * j) = u[j]; MEMF(o + 0x7C + 4 * j) = f[j]; }
+        if (k < 4 && ob[k + 6] && now > shot[k]) {          /* short bursts at the X-wing ahead */
+            static int burst[AIR]; shot[k] = now + (++burst[k] % 4 ? 0.14f : 1.7f + 0.3f * k);
+            for (j = 0; j < 3; j++) a[j] = p[j] + 6 * f[j];
+            if (!M.cut) air_shot(MEM32(o + 4), a, f, 0);
+        }
+    }
+    if (M.cut || M.phase > 1) return;
+    for (k = 0; k < 3; k++) if (fk[k] && now > fl[k]) {
+        static int turn; int q = (++turn + k) % 6, c; float p[3], a[3], d[3], l = 0, lead;
+        fl[k] = now + (turn % 3 ? 0.35f : 1.6f);
+        for (c = 0; c < 6 && !ob[q]; c++) q = (q + 1) % 6;
+        if (!ob[q]) break;
+        for (j = 0; j < 3; j++) p[j] = MEMF(fk[k] + 0x88 + 4 * j);
+        p[1] += 9; air_point(q, t, a); lead = sqrtf((a[0] - p[0]) * (a[0] - p[0]) + (a[2] - p[2]) * (a[2] - p[2])) / 600.0f; air_point(q, t + lead, a);
+        for (j = 0; j < 3; j++) { d[j] = a[j] - p[j] + (float)((turn * 7 + j * 5) % 11 - 5) * 1.5f; l += d[j] * d[j]; }
+        l = sqrtf(l); for (j = 0; j < 3; j++) { d[j] /= l; p[j] += 9 * d[j]; }
+        air_shot(MEM32(fk[k] + 4), p, d, 1);
+    }
+    if (next_loss == 0) next_loss = now + 30;
+    for (k = 0; k < 3 && !fk[k]; k++) ;
+    if (k < 3 && now > next_loss && lost < 3) {
+        static const int order[3] = { 4, 2, 5 }; int q = order[lost];
+        next_loss = now + 38; lost++;
+        if (hd[q]) { ds_hit(hd[q], MEM32(fk[k] + 4), MEM32(fk[k] + 0xD0), 1, 100000); 
+            if (lost == 1) radio("We lost a TIE Fighter. Those batteries are still firing.", now);
+            else if (lost == 2) radio("Another TIE Fighter is down. Hurry, walker one.", now);
+            else radio("They got a third one. Silence those batteries.", now);
+            return;
+        }
+    }
+    if (next_x == 0 || now < next_x - 100) next_x = now + 48;
+    if (now > next_x && lostx < 1 && hd[7] && ob[1]) { next_x = now + 60; lostx++; ds_hit(hd[7], MEM32(ob[1] + 4), MEM32(ob[1] + 0xD0), 1, 100000); }
+}
+
+/* The Imperial infantry: three squads of stormtroopers. Each keeps to an area
+ * (type 0x60029, its middle at +0x10), and the areas go up the street with the
+ * player, a little ahead: the soldiers follow, and fight on the way. */
+static float street_done;                       /* how far along the street the player is */
+static float street_at(float d, float *x, float *z)
+{
+    float a = 0, l = 0; int i;
+    for (i = 1; i < STREET; i++) {
+        float ux = street[i][0] - street[i - 1][0], uz = street[i][1] - street[i - 1][1], u; a = sqrtf(ux * ux + uz * uz);
+        if (d <= l + a || i == STREET - 1) { u = (d - l) / a; u = u < 0 ? 0 : u > 1 ? 1 : u; *x = street[i - 1][0] + u * ux; *z = street[i - 1][1] + u * uz; break; }
+        l += a;
+    }
+    return l + a;
+}
+static float street_near(float x, float z)      /* how far along the street the nearest point to here is */
+{
+    float l = 0, best = 1e30f, at = 0; int i;
+    for (i = 1; i < STREET; i++) {
+        float ux = street[i][0] - street[i - 1][0], uz = street[i][1] - street[i - 1][1], a = sqrtf(ux * ux + uz * uz), u = ((x - street[i - 1][0]) * ux + (z - street[i - 1][1]) * uz) / (a * a), dx, dz;
+        u = u < 0 ? 0 : u > 1 ? 1 : u; dx = x - street[i - 1][0] - u * ux; dz = z - street[i - 1][1] - u * uz;
+        if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; at = l + u * a; }
+        l += a;
+    }
+    return at;
+}
+static void rec_move(uint32_t rec, const void *arg) { int k; for (k = 0; k < 3; k++) MEMF(rec + 0x10 + 4 * k) = ((const float *)arg)[k]; }
+static void infantry_tick(float now)
+{
+    static float next; static uint32_t area[3]; uint32_t pl; float p[3], d; int i;
+    if (M.id != 1 || M.cut || M.state != S_RUN) { if (M.state == S_WAIT) { street_done = 0; memset(area, 0, sizeof area); } return; }
+    if (now < next && next - now < 1) return;
+    next = now + 0.5f;
+    pl = ds_player_craft(); if (pl < 0x10000) return;
+    d = street_near(MEMF(pl + 0x88), MEMF(pl + 0x90));
+    if (d > street_done) street_done = d;       /* they never go back */
+    if (!area[0] || !area[1] || !area[2]) {     /* the areas are not in the table of records: a soldier points to his */
+        static ds_ent_t e[3000]; int n = ds_objects(e, 3000, 0), k, w;
+        for (k = 0; k < n; k++) if (e[k].type == 146)
+            for (w = 0x400; w < 0x600; w += 4) {
+                uint32_t r = MEM32(e[k].obj + w);
+                if (r >= 0x80000000u && r < 0x88000000u && !(r & 3) && MEM32(r) == 0x60029 && MEM32(r + 4) - G_TROOP_AREA < 3) { area[MEM32(r + 4) - G_TROOP_AREA] = r; break; }
+            }
+    }
+    for (i = 0; i < 3; i++) if (area[i]) {
+        static const float ahead[3] = { 44, 26, 6 };
+        street_at(street_done + ahead[i] + 20, &p[0], &p[2]); p[1] = ds_ground_under(p[0], p[2]);
+        rec_move(area[i], p);
+    }
 }
 
 /* One of a list of lines (see XWING_DOWN): the last for the last target, the
@@ -2006,11 +2332,11 @@ static void progress_pick(const char *list, int left, char *b, size_t size)
  * record's own position at +0x10), then
  * for each of the 6 segments 15 Chebyshev coefficients that turn the length
  * along the segment (-1 to 1) into its parameter (0 to 1). */
-static void convoy_path(uint32_t serial, double x0, double z0, double turn, double climb, double wide)
+#define PATH_POINTS 40
+static uint32_t path_find(uint32_t serial, int points)          /* the record, if it has room for that many control points */
 {
-    uint32_t D = MEM32(0x9BF420), list, n, i, rec = 0, num; double P[9][3], S[7], T[257]; int k, j, seg;
-    const double dx = -sin(0.5236 + turn), dz = cos(0.5236 + turn), h = CONVOY_LENGTH / 6 / sqrt(1 + climb * climb);
-    if (D < 0x10000) return;
+    uint32_t D = MEM32(0x9BF420), list, n, i, rec = 0; int k;
+    if (D < 0x10000) return 0;
     list = MEM32(D + 0x20); n = MEM32(D + 0x1C);
     for (i = 0; i < n && n < 64 && list > 0x10000; i++) if (MEM32(list + 4 * i) > 0x10000 && MEM32(MEM32(list + 4 * i) + 4) == serial) rec = MEM32(list + 4 * i);
     if (getenv("DS_PATHLOG")) for (i = 0; i < n && n < 64; i++) { uint32_t q = MEM32(list + 4 * i); int z; if (q < 0x10000) continue;
@@ -2019,30 +2345,23 @@ static void convoy_path(uint32_t serial, double x0, double z0, double turn, doub
         fprintf(stderr, "[CAMPAIGN] no path %u: level %08X list %08X count %u |", serial, D, list, n);
         for (i = 0; i < 12; i++) fprintf(stderr, " %08X", MEM32(D + 4 * i));
         if (list > 0x10000) { fprintf(stderr, " |"); for (i = 0; i < 24; i++) fprintf(stderr, " %08X", MEM32(list + 4 * i)); }
-        fprintf(stderr, "\n"); return;
+        fprintf(stderr, "\n"); return 0;
     }
-    /* a longer one is cut down to 9 control points: its numbers' place comes after its own count of knots */
     k = (int)MEM32(rec + 0x1C);
-    if (k < 9 || k > 64) return;
-    num = MEM32(rec + 0xB8 + 4 * (k - 2));
-    CLOG("path %u at %08X: %d control points, numbers at %08X + %X", serial, rec, k, MEM32(0x6C9A20), num);
-    if (MEM32(0x6C9A20) < 0x10000 || num > 0x100000) return;
-    if (getenv("DS_NO_CONVOY_PATH")) return;
-    MEM32(rec + 0x1C) = 9; MEM32(rec + 0x3C) = 0xD8; MEM32(rec + 0xD4) = num;
+    if (k < points || k > 64) { CLOG("path %u: %d control points, %d wanted", serial, k, points); return 0; }
+    CLOG("path %u at %08X: %d control points, numbers at %08X + %X", serial, rec, k, MEM32(0x6C9A20), MEM32(rec + 0xB8 + 4 * (k - 2)));
+    return MEM32(0x6C9A20) < 0x10000 || MEM32(rec + 0xB8 + 4 * (k - 2)) > 0x100000 ? 0 : rec;
+}
+/* A record with N control points of its own. One that had more is cut down:
+ * its numbers' place comes after its own count of knots, N - 2. */
+static void path_write(uint32_t rec, double P[][3], int N)
+{
+    int k = (int)MEM32(rec + 0x1C), i, j, seg; uint32_t num = MEM32(rec + 0xB8 + 4 * (k - 2)); double S[PATH_POINTS], T[257];
+    MEM32(rec + 0x1C) = N; MEM32(rec + 0x3C) = 0xB8 + 4 * (N - 1); MEM32(rec + 0xB8 + 4 * (N - 2)) = num;
     num += MEM32(0x6C9A20);
-    for (k = 0; k < 9; k++) {
-        double d = h * (k - 1), bend = wide * sin(d / (6 * h) * 3.14159);        /* a wide curve to one side */
-        P[k][0] = x0 + dx * d + dz * bend; P[k][2] = z0 + dz * d - dx * bend;
-        P[k][1] = 0;
-    }
-    {   /* from just above the roofs */
-        double g = ds_ground_under((float)x0, (float)z0);
-        if (g < -1000) g = 0;
-        for (k = 0; k < 9; k++) P[k][1] = g + 95 + climb * h * (k - 1);
-    }
     S[0] = 0;
-    for (k = 0; k < 9; k++) for (j = 0; j < 3; j++) MEMF(num + 4 * (3 * k + j)) = (float)(P[k][j] - MEMF(rec + 0x10 + 4 * j));
-    for (seg = 0; seg < 6; seg++) {
+    for (k = 0; k < N; k++) for (j = 0; j < 3; j++) MEMF(num + 4 * (3 * k + j)) = (float)(P[k][j] - MEMF(rec + 0x10 + 4 * j));
+    for (seg = 0; seg < N - 3; seg++) {
         double q[3] = {0}, c;
         for (i = 0; i <= 256; i++) {
             double u = i / 256.0, b0 = (1 - u) * (1 - u) * (1 - u) / 6, b1 = (3 * u * u * u - 6 * u * u + 4) / 6, b2 = (-3 * u * u * u + 3 * u * u + 3 * u + 1) / 6, b3 = u * u * u / 6, w[3];
@@ -2057,12 +2376,29 @@ static void convoy_path(uint32_t serial, double x0, double z0, double turn, doub
                 while (m < 255 && T[m + 1] < len) m++;
                 c += (m + (len - T[m]) / (T[m + 1] - T[m])) / 256 * cos(j * a);
             }
-            MEMF(num + 4 * (27 + 15 * seg + j)) = (float)(c * 2 / 15);
+            MEMF(num + 4 * (3 * N + 15 * seg + j)) = (float)(c * 2 / 15);
         }
     }
-    for (k = 0; k < 7; k++) MEMF(rec + 0xB8 + 4 * k) = (float)S[k];
+    for (k = 0; k < N - 2; k++) MEMF(rec + 0xB8 + 4 * k) = (float)S[k];
     MEM32(rec + 0x2C) = 0;
-    CLOG("path %u: %.0f units, from %.0f %.0f %.0f to %.0f %.0f %.0f", serial, S[6], P[1][0], P[1][1], P[1][2], P[7][0], P[7][1], P[7][2]);
+    CLOG("path %u: %.0f units, from %.0f %.0f %.0f to %.0f %.0f %.0f", MEM32(rec + 4), S[N - 3], P[1][0], P[1][1], P[1][2], P[N - 2][0], P[N - 2][1], P[N - 2][2]);
+}
+static void convoy_path(uint32_t serial, double x0, double z0, double turn, double climb, double wide)
+{
+    uint32_t rec = path_find(serial, 9); double P[9][3]; int k;
+    const double dx = -sin(0.5236 + turn), dz = cos(0.5236 + turn), h = CONVOY_LENGTH / 6 / sqrt(1 + climb * climb);
+    if (!rec || getenv("DS_NO_CONVOY_PATH")) return;
+    for (k = 0; k < 9; k++) {
+        double d = h * (k - 1), bend = wide * sin(d / (6 * h) * 3.14159);        /* a wide curve to one side */
+        P[k][0] = x0 + dx * d + dz * bend; P[k][2] = z0 + dz * d - dx * bend;
+        P[k][1] = 0;
+    }
+    {   /* from just above the roofs */
+        double g = ds_ground_under((float)x0, (float)z0);
+        if (g < -1000) g = 0;
+        for (k = 0; k < 9; k++) P[k][1] = g + 95 + climb * h * (k - 1);
+    }
+    path_write(rec, P, 9);
 }
 /* One way out for each corvette, so that they do not climb like beads on a
  * string: 727 is their own path, 720 and 721 serve nothing in this mission. */
@@ -2111,6 +2447,17 @@ static struct { float p[3], f[3], gone; } foot[FOOT_BOLTS]; static int foot_i;
 extern void sub_001EF8B0_orig(void);
 void sub_001EF8B0(void)
 {
+    if (M.id == 1 && g_ecx > 0x10000) {         /* what a bolt of this sort is made of: for air_shot() */
+        uint32_t id = MEM32(g_esp + 4); int who = ds_player_body > 0x10000 && id == MEM32(ds_player_body + 4) ? 0 : 1, i, t = -1;
+        static ds_ent_t e[3000]; extern void sub_000B2710(void); uint32_t own = ds_call(sub_000B2710, id, 0, 0, 0);
+        if (own > 0x10000 && ALLY(own) && g_edx > 0x10000) for (i = 0; i < 3; i++) MEMF(g_edx + 0x24 + 4 * i) = MEMF(own + 0x88 + 4 * i) + (MEMF(g_edx + 0x24 + 4 * i) - MEMF(own + 0x88 + 4 * i)) * ALLY_SCALE;      /* from its guns, drawn smaller */
+        if (!air_def[who] || getenv("DS_BOLTLOG")) {
+            int n = ds_objects(e, 3000, 0);
+            for (i = 0; i < n; i++) if (MEM32(e[i].obj + 4) == id) t = e[i].type;
+            if (getenv("DS_BOLTLOG")) { fprintf(stderr, "[BOLT] owner type %d, sort %08X:", t, g_ecx); for (i = 0; i < 7; i++) fprintf(stderr, " %08X", MEM32(g_ecx + 4 * i)); fprintf(stderr, " args"); for (i = 0; i < 6; i++) fprintf(stderr, " %08X", MEM32(g_esp + 4 + 4 * i)); fprintf(stderr, "\n"); }
+            if (!air_def[who] && (who == 0 || t == 80 || t == 68)) { air_def[who] = g_ecx; for (i = 0; i < 6; i++) air_arg[who][i] = MEM32(g_esp + 4 + 4 * i); }
+        }
+    }
     if (M.id == 1 && ds_player_body > 0x10000 && MEM32(g_esp + 4) == MEM32(ds_player_body + 4) && g_edx > 0x10000) {
         int k;
         for (k = 0; k < 3; k++) { foot[foot_i].f[k] = MEMF(g_edx + 0x18 + 4 * k); foot[foot_i].p[k] = MEMF(g_edx + 0x24 + 4 * k); }
@@ -2123,9 +2470,29 @@ void sub_001EF8B0(void)
 /* Ground Assault: the game puts a new walker where the first one started, at
  * the gate. Here it starts where the last objective was met. The player
  * manager (0x9EB95C) keeps that place at +0x68. */
+static void street_paths(void)
+{
+    /* The other walkers' way, a little to either side of the middle of the street. */
+    static const float side[2] = { -6, 6 }; int w, k, i;
+    for (w = 0; w < 2; w++) {
+        const int N = 23; uint32_t rec = path_find(699 + w, N); double P[23][3], len = 0, d, a;
+        if (!rec) continue;
+        for (i = 1; i < STREET; i++) len += hypot(street[i][0] - street[i - 1][0], street[i][1] - street[i - 1][1]);
+        for (k = 0; k < N; k++) {
+            d = len * (k - 1) / (N - 3); if (d < 0) d = 0;
+            for (i = 1; i < STREET - 1 && d > (a = hypot(street[i][0] - street[i - 1][0], street[i][1] - street[i - 1][1])); i++) d -= a;
+            a = hypot(street[i][0] - street[i - 1][0], street[i][1] - street[i - 1][1]);
+            {   double ux = (street[i][0] - street[i - 1][0]) / a, uz = (street[i][1] - street[i - 1][1]) / a, off = k < 2 ? side[w] * 2.5 : side[w];
+                P[k][0] = street[i - 1][0] + ux * d + uz * off; P[k][2] = street[i - 1][1] + uz * d - ux * off; }
+            if (k == 0) P[k][2] -= len / (N - 3);
+            P[k][1] = ds_ground_under((float)P[k][0], (float)P[k][2]); if (P[k][1] < -1000) P[k][1] = -245;
+        }
+        path_write(rec, P, N);
+    }
+}
 static void walker_start(void)
 {
-    static const float at[4][2] = { { 0, 0 }, { 11539, 5772 }, { 11619, 6164 }, { 11623, 6314 } };
+    static const float at[4][2] = { { 0, 0 }, { 11462, 5735 }, { 11606, 6322 }, { 11802, 6790 } };
     static int done; uint32_t pm = MEM32(0x9EB95C); float x, z, y;
     if (M.id != 1 || M.phase < 1 || M.phase > 3) { done = 0; return; }
     if (done == M.phase || pm < 0x10000) return;
@@ -2496,6 +2863,8 @@ static void frame(void)
     patrol_tick(now);
     flight_tick(now);
     landing_tick(now);
+    air_tick(now);
+    infantry_tick(now);
     escort_tick(now);
     radar_tick(now);
     tgt_test(now);
