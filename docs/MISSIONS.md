@@ -75,8 +75,7 @@ radio lines. A mission also fails when the player has no craft left; a failed mi
 starts again, a completed one leads to the next.
 
 `goal` is the objective as the pause menu lists it ("Destroy the sensor balloons."). A
-phase without one belongs to the objective before it: Iron Patrol's walk to the plaza is
-two phases and one objective. The menu is the game's own, with its bullets; an objective
+phase without one belongs to the objective before it. The menu is the game's own, with its bullets; an objective
 gets its tick when a phase of the next one begins. The prototype's table of texts has no
 objectives for its levels, and its menu showed those of Rogue Squadron's Death Star attack
 instead (it still does in free flight). "Abort mission" in that menu goes back
@@ -110,14 +109,12 @@ and presses keys in it.
 
 Results of the last runs (29 December 2026), on the executable the installer builds, with
 the launcher's settings, the test pilot and no drawing. A completed mission starts the next
-one: missions 6, 7, 8 and 1 were played in one run, 8 into 1, 2 into 3, 3 into 4 and 4 to 6
-in others.
+one. Ground Assault: 1 January 2027, trial 60.
 
 | Mission | Result |
 |---|---|
 | First Strike | complete in 1:36, 9 enemies, no craft lost, bronze |
-| Hammer Fall | with `DS_TEST_BOT_TRIG=7` (bombing runs): complete in 2:57, 10 enemies, no craft lost, bronze. The five turbolasers took 2:10, the three X-wings 34 seconds, the two balloons 13 |
-| Iron Patrol | complete in 5:22: plaza reached at 1:38, held two minutes, extraction; bronze |
+| Ground Assault | 4:56, 40 enemies, no craft lost, gold. The guns hit harder since: in a later run the walker went down to 268 of its 400 points |
 | Furball at Dusk | complete in 4:43, 12 enemies, no craft lost, silver: six X-wings in 2:24, six more in 2:20 with the aces behind (played on the executable `Install.bat` built under Wine). 3:11 and 3:26 for the first six in two other runs, which were cut short in the second phase |
 | Night Hunt | the end checked with `DS_TEST_KILL`. On an earlier build the pilot shot down 3 in 5 minutes and failed on the time limit |
 | Gunner's Chair | complete in 3:14, 12 enemies, one craft lost, silver; 2:55 and bronze in another run |
@@ -130,3 +127,33 @@ a quarter of an hour of it with the picture.
 The pilot is a poor shot against small targets that turn (about 2 % of its bolts land in
 the night level, 6 % at sunset, 27 % on balloons), so its times say that a mission can be
 finished, not how hard it is for a person.
+
+## Ground Assault (trial 60)
+
+The second mission takes the AT-ST through the city of the first. Until trial 59 there were
+eight missions: it replaces Hammer Fall (TIE Bomber) and Iron Patrol (AT-ST), and
+`game\campaign.txt` is read with the old numbers when it was written by an older version.
+
+`tools/ground_level.py` builds its level from the prototype's AT-ST level
+(`prototype01_lvl/02`): three more walker transports beside the level's own, five guns, four
+manned tripods and fourteen squads on foot (76 soldiers). The guns and the soldiers are not in the prototype: they are read
+from the player's own Trilogy folder (Hoth and Yavin levels) and their models are added to the
+prototype's model file, so `campaign` holds a `bData.pool` too. `build_levels.py DATA OUT TRILOGY`
+does it; without the third argument
+the guns are the prototype's own turbolasers and nobody is on foot.
+The soldiers come in fourteen squads of five or six: one `Flock` record (type 166) each, which
+names the soldier it is made of (+0xC4) and how many (+0xC8). That soldier names the box his squad
+fights in (+0x158, record 0x60029). A box must also stand in the level's list of boxes (header
++0x4C); without it the squad stands still, or the level stops at loading.
+
+The prototype's laser bolts go through these soldiers. `foot_tick()` follows each bolt the player
+fires (`sub_001EF8B0`) and strikes the soldiers it passes or lands beside; the walker also treads
+on those it walks over.
+
+A lost walker comes back where the last objective was met (`walker_start()`): the player manager
+keeps the place to start from at +0x68.
+
+The opening uses the prototype's walker transport (type 194, `objLander.cpp`), whose box
+comes off, falls and opens by itself in code that no level ever reaches. It is done by hand here
+(`landing_tick()`, `landing_box()`), because the model is about three times too big for
+the walker and the game's own fall gives the box its full size back.

@@ -105,7 +105,8 @@ nargs, args)` calls a function of the game from host code.
   the game asks every frame through `sub_000F26E0`) and holding the hit points at +0x10.
 - Types met: 47 and 138 TIEs, 52 Star Destroyer, 68 turbolaser, 70 balloon, 114 Rebel
   cruiser, 116 corvette, 122 A-wing, 123 B-wing, 124 X-wing, 125 Y-wing, 127 freighter,
-  166 a flock (members come from another record, +0xC4, count at +0xC8, spline at +0x90).
+  166 a flock (members come from another record, +0xC4, count at +0xC8, spline at +0x90), 0x60029 a box (centre, half sizes at
+  +0x28), listed apart from the objects, at +0x4C of the header.
 - The `registry` section is a tree of named values: a group starts with `0xFF`, an entry
   is a type byte, the length of its name, the name, a zero, and the value on the next
   4-byte boundary (type 7 a float, 8 a colour, 3 an integer). The empty shuttle level
@@ -286,7 +287,7 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
   there, five times a second, the place to reach or the nearest target of the phase, at the height
   of the radar's own reference (`R + 0xA2C`). The game widens the cone as the place gets close and
   hides it under about 500 units; the port keeps the place at 650 units at least so that the nav
-  points of Iron Patrol stay shown. `radar_tick()` also puts objects that are in no radar group
+  points to reach stay shown. `radar_tick()` also puts objects that are in no radar group
   into one (`DS_RADAR_GROUPS`, bit 1 green, 2 red, 4 blue; 0 = none).
 - Diagnostics: `DS_RADARLOG=1`, `DS_RADAR_TEST="dx,dz"` (the objective is that far from the player),
   `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
@@ -534,9 +535,9 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   closing, +0x45 closed, +0x46 closed with B, +0x48 input, +0x52 the list of craft is up, +0xB4 and
   +0xB8 hologram shown and chosen, +0xBC the last, +0xC0 progress of a turn, +0xC4 their angles, +0xD8
   the angle now, +0xE4 the holograms. Five of them; `bridge()` in `tools/apply_gen_fixes.py` makes
-  them eight, and moves the angles to +0x110.
+  them seven, and moves the angles to +0x110.
 - It asks for a mission by id: name `sub_003C9290`, medal `sub_000CC530`, locked `sub_000CDDE0`, craft
-  `sub_003C7D30`, narrator `sub_003BFA40`. Ids 0x22 to 0x29 are the eight missions here.
+  `sub_003C7D30`, narrator `sub_003BFA40`. Ids 0x22 to 0x28 are the seven missions here.
 - Films: `d:\data\RSFrontendVideos.vid`, by number (`ds_bridge_video`; `DS_BRIDGE_VIDEO=<n>` tries
   another: 1, 5, 0x10 and 0x13 are the ones the prototype's Imperial missions use).
 - Levels laid out with 2x antialiasing (the front end, the hangar) had half their picture never
@@ -549,6 +550,11 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   (`sub_0049B29B`) for ever, the lock in hand. What damages the list is not known. `ds_sound_walk()` now counts
   the walk, makes the list again from its backward links and logs `[DS] sound: list ... had no end`.
   `DS_TEST_SOUND_KNOT=<n>` ties such a knot at the n-th walk that meets a voice.
+- Trial 60: the same freeze, in the loop that empties the waiting list (+0x4A0), seen when dozens
+  of guns fire at once: a voice was freed while it waited there, and the next one took its place.
+  The voice's destructor now waits for the deferred routine, as an interrupt made it do on the Xbox. `ds_sound_join()` takes a voice off that list before it joins it again
+  (`DS_TEST_SOUND_TWICE=<n>`: the n-th joins twice), `ds_sound_drain()` bounds the loop and says in
+  the log what it found.
 
 - Trial 50: `START_AT` in `pk_first_strike` moves the player's start (record 1, type 10) and its wingmen's
   leaders (705 to 708): place at +0x10, heading in degrees at +0x20 (0 = towards +z). The Star Destroyer is

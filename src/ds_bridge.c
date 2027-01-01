@@ -4,7 +4,7 @@
  * Star Destroyer, Darth Vader at the window and one hologram a mission
  * (FElevelSelectImperial), for data that did not come with it. With that data
  * (the "bridge" folder, or menu\bridge.pak which makes it) the screen shows
- * the eight missions of Operation Sandstorm: this file answers what it asks
+ * the seven missions of Operation Sandstorm: this file answers what it asks
  * about a mission (name, medal, craft, locked or not), adds the description,
  * and starts what was chosen the way the rest of the port does: the choice in
  * the environment, and the program again.
@@ -12,9 +12,9 @@
  * The bridge's data and the prototype's are two sets that cannot be mixed, so
  * the bridge runs in a process of its own with its own game folder.
  *
- * The prototype has five holograms; tools/apply_gen_fixes.py makes them eight,
- * a full circle at its 45 degrees apart. The missions take the numbers
- * 0x22 to 0x29 there. */
+ * The prototype has five holograms; tools/apply_gen_fixes.py makes them seven,
+ * at its 45 degrees apart. The missions take the numbers
+ * 0x22 to 0x28 there. */
 #include <windows.h>
 #include <winioctl.h>
 #include <stdint.h>
@@ -31,7 +31,7 @@
 #include "stb_image.h"
 
 #define FIRST 0x22
-#define N     8
+#define N     7
 #define PAK   "menu\\bridge.pak"
 #define DIR   "bridge"
 
@@ -50,10 +50,8 @@ int ds_bridge_on;                       /* this process is the bridge */
 static const struct { int craft; const char *what, *text; } brief[N] = {
     { 10, "TIE FIGHTER\nLASER CANNONS",
       "The Rebels hold a desert city, and four sensor balloons watch every approach to it. Blind them, then clear the sky for our Star Destroyer. Let no corvette escape." },
-    { 12, "TIE BOMBER\nLASER CANNONS, BOMBS",
-      "Five turbolasers east of the city have turned against us. No landing craft will survive them. Bomb the battery, break the fighter cover, and open the landing zone." },
     { 26, "AT-ST\nBLASTER CANNONS",
-      "The walkers are on the ground. Lead the column through the streets to the plaza, and hold it against the A-wings until our troops are through." },
+      "The sky over the city is ours. Now take the streets. Transports will set you down at the gate: silence the Rebel guns on the avenue, clear out their infantry, and hold the plaza until the column is through." },
     { 14, "TIE INTERCEPTOR\nLASER CANNONS",
       "The Rebels are throwing every fighter they have at us before nightfall. Their aces fly with them. Outlast them, and the desert is ours." },
     { 14, "TIE ADVANCED\nLASER CANNONS",

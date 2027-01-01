@@ -1,6 +1,6 @@
 /* The main menu: shown in the game's window before the game itself starts.
  *
- * START opens the bridge (ds_bridge.c) or, without its data, lists the eight
+ * START opens the bridge (ds_bridge.c) or, without its data, lists the seven
  * missions with the medals won; FREE FLIGHT the levels
  * without missions; OPTIONS the renderer, full screen, the menu's music
  * and the radio voices.

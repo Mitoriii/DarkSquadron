@@ -18,13 +18,13 @@ if not exist game\default.xbe (
   if exist last-user-jamie.txt copy /y last-user-jamie.txt game\ >nul
 )
 rem The campaign's levels, built from the prototype's own data: they replace
-rem three files in the game folder's copy. The original data folder is not touched.
+rem these files in the game folder's copy. The original data folder is not touched.
+rem levels.id says which set of files it is.
 if exist campaign\lvlPack00.dat (
-  fc /b campaign\data.dat.patch game\data\data.dat.patch >nul 2>nul || (
+  fc /b campaign\levels.id game\data\levels.id >nul 2>nul || (
     echo Installing the campaign levels...
-    copy /y campaign\lvlPack00.dat game\data\ >nul
-    copy /y campaign\lvlPack00.dir game\data\ >nul
-    copy /y campaign\data.dat.patch game\data\ >nul
+    copy /y data\bData.pool game\data\ >nul
+    copy /y campaign\*.* game\data\ >nul
   )
 )
 rem The game opens on its main menu. To skip it: "Launch.bat 3" starts at
@@ -32,7 +32,7 @@ rem mission 3, "Launch.bat F" is free flight over the city.
 set DS_MENU=1
 set DS_CAMPAIGN=1
 set DS_MISSION=
-for %%m in (1 2 3 4 5 6 7 8) do if "%~1"=="%%m" set /a DS_MISSION=%%m-1
+for %%m in (1 2 3 4 5 6 7) do if "%~1"=="%%m" set /a DS_MISSION=%%m-1
 if not "%DS_MISSION%"=="" set DS_MENU=0
 if /i "%~1"=="F" set DS_MENU=0
 if /i "%~1"=="F" set DS_CAMPAIGN=0

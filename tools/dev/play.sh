@@ -1,7 +1,7 @@
 #!/bin/bash
 # play.sh TAG MISSION SECS [NAME=value ...]
 #
-# Play one campaign mission (1 to 8) for SECS seconds on a virtual screen, with
+# Play one campaign mission (1 to 7) for SECS seconds on a virtual screen, with
 # the launcher's settings, and follow the game when it starts over (a mission
 # that ends starts the next one). A capture is taken every 5 seconds.
 #

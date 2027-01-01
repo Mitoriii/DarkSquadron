@@ -1012,6 +1012,18 @@ void sub_0002F1B0(void)
     uint32_t sp = g_esp, ra = MEM32(sp), obj = g_esi; float x, z, h, y = 0, g = 0, drop = 0;
     if (on < 0) { on = getenv("DS_BUILDINGS_ON_GROUND") != NULL; lg = getenv("DS_HLOG") != NULL; col = getenv("DS_BUILDING_COLLISION") != NULL; }
     if (col && ra == 0x000C7058u) ds_building_collide(obj);
+    {   /* DS_TEST_GROUND="file,x0,z0,x1,z1,step": the terrain's heights, once */
+        static int asked = -1; const char *q; char f[200]; float b[5], u, v;
+        if (asked < 0) asked = getenv("DS_TEST_GROUND") != NULL;
+        if (asked && MEM32(0x9A8F04) && (q = getenv("DS_TEST_GROUND")) != NULL && sscanf(q, "%199[^,],%f,%f,%f,%f,%f", f, b, b + 1, b + 2, b + 3, b + 4) == 6) {
+            FILE *o = fopen(f, "w");
+            asked = 0;
+            if (o) {
+                for (v = b[1]; v <= b[3]; v += b[4]) { for (u = b[0]; u <= b[2]; u += b[4]) fprintf(o, "%.1f ", ds_ground_height(u, v)); fprintf(o, "\n"); }
+                fclose(o);
+            }
+        }
+    }
     if ((!on && !lg) || ra != 0x000C7058u) { sub_0002F1B0_orig(); return; }
     memcpy(&x, &MEM32(sp + 4), 4); memcpy(&z, &MEM32(sp + 8), 4);
     y = MEMF(obj + 0x110);
@@ -2074,6 +2086,56 @@ void sub_0049B98E(void)
     snd_leave();
 }
 
+/* A voice that has ended joins the waiting list (DirectSound object + 0x4A0, link
+ * at voice + 0x54; the end of sub_0049DF01), which the deferred routine empties.
+ * The library does not ask whether it is there already. Ended twice before that
+ * routine runs, and the last in the list, a voice ends up leading to itself with
+ * the list still leading to it: the routine takes it off for ever and the picture
+ * stops (seen in Ground Assault, where dozens of guns fire at once). So it is
+ * taken off first. DS_TEST_SOUND_TWICE=<n>: the n-th voice joins twice. */
+uint32_t ds_sound_join(uint32_t ds, uint32_t v)
+{
+    static int said, twice = -1; uint32_t head = ds + 0x4A0, n, p;
+    if (twice < 0) { const char *e = getenv("DS_TEST_SOUND_TWICE"); twice = e ? atoi(e) : 0; }
+    if (twice > 0 && --twice == 0) {
+        fprintf(stderr, "[TEST] voice %08X joins the waiting list twice\n", v); fflush(stderr);
+        MEM32(v) = head; MEM32(v + 4) = MEM32(head + 4); MEM32(MEM32(v + 4)) = v; MEM32(head + 4) = v;
+        if (getenv("DS_TEST_SOUND_OLD")) return v;  /* as the library does it */
+    }
+    n = MEM32(v); p = MEM32(v + 4);
+    if (n != v && p != v && n > 0x10000 && p > 0x10000 && n < 0x84000000u && p < 0x84000000u && MEM32(n + 4) == v && MEM32(p) == v) {
+        MEM32(n + 4) = p; MEM32(p) = n; MEM32(v) = MEM32(v + 4) = v;
+        if (said++ < 20) { fprintf(stderr, "[DS] sound: voice %08X was already waiting, taken off first\n", v); fflush(stderr); }
+    }
+    return v;
+}
+
+/* A voice that is done away with (its destructor sub_0049F314, which stops it with
+ * sub_0049F20D). Stopping puts it on the waiting list and asks for the deferred
+ * routine; on the Xbox that one interrupts the program at once, so that the voice is
+ * off the list before its memory goes. Here it runs in a thread of its own, some time
+ * later: the voice was freed on the list, a new one was made in the same place, and
+ * the list led to a voice that leads to itself. So: wait for the routine, 50 ms at
+ * most, and see that the voice is off the list in the end. */
+extern void sub_0049F20D_orig(void), sub_0049F314_orig(void);
+static void snd_off(uint32_t link, int wait)
+{
+    static int said; unsigned long t0 = GetTickCount(); uint32_t n, p;
+    if (snd_race > 0) return;
+    if (snd_owner == (long)GetCurrentThreadId()) wait = 0;
+    while (wait && *(volatile uint32_t *)&MEM32(link) != link && GetTickCount() - t0 < 50) SwitchToThread();
+    if (MEM32(link) == link) return;
+    snd_take();
+    n = MEM32(link); p = MEM32(link + 4);
+    if (n != link && n > 0x10000 && p > 0x10000 && n < 0x84000000u && p < 0x84000000u && MEM32(n + 4) == link && MEM32(p) == link) {
+        MEM32(n + 4) = p; MEM32(p) = n; MEM32(link) = MEM32(link + 4) = link;
+        if (said++ < 20) { fprintf(stderr, "[DS] sound: voice %08X goes, taken off the waiting list\n", link - 0x54); fflush(stderr); }
+    }
+    snd_leave();
+}
+void sub_0049F20D(void) { uint32_t v = g_ecx; sub_0049F20D_orig(); snd_off(v + 0x54, 1); }
+void sub_0049F314(void) { uint32_t v = g_ecx; sub_0049F314_orig(); snd_off(v + 0x54, 0); }
+
 /* The deferred routine's walk over the three lists of voices (sub_0049B29B,
  * heads at DirectSound object + 0x488, 0x490 and 0x498; a node is next, prev).
  * It ends when it is back at the head, and only then. Seen in First Strike
@@ -2085,11 +2147,11 @@ void sub_0049B98E(void)
  * there are voices, the list is made again from its links the other way, or
  * emptied when those are no better, and the walk ends.
  * DS_TEST_SOUND_KNOT=<n>: such a knot is made at the n-th walk that meets a voice. */
-static int walk_steps;
+static int walk_steps, drain_steps;
 void ds_sound_walk_begin(uint32_t head)
 {
     static int knot = -1; uint32_t v = MEM32(head);
-    walk_steps = 0;
+    walk_steps = drain_steps = 0;
     if (knot < 0) { const char *e = getenv("DS_TEST_SOUND_KNOT"); knot = e ? atoi(e) : 0; }
     if (knot > 0 && v != head && --knot == 0) {
         fprintf(stderr, "[TEST] sound list %08X: voice %08X tied to itself\n", head, v);
@@ -2111,6 +2173,29 @@ uint32_t ds_sound_walk(uint32_t ds, uint32_t head, uint32_t node)
     } else n = -1;
     if (said++ < 20) { fprintf(stderr, "[DS] sound: list %03X had no end at voice %08X, %s, %d voices kept\n", head - ds, node, astray ? "it leads to another list" : "made again", n); fflush(stderr); }
     return head;
+}
+
+/* The end of the deferred routine: it takes voices off the waiting list one by
+ * one until there is none. More of them than there are voices: either the list
+ * is a knot (its first voice leads to itself), and it is made again from the
+ * links the other way, or emptied; or the voices come back as fast as they are
+ * dealt with, and the rest is left for the next time, which has already been
+ * asked for. Returns 1 to stop here. */
+int ds_sound_drain(uint32_t ds)
+{
+    static int said; uint32_t head = ds + 0x4A0, v = MEM32(head), last, p; int n = -1, knot;
+    if (v == head || ++drain_steps < 512) return 0;
+    drain_steps = 0;
+    knot = MEM32(v) == v;
+    if (said++ < 20) fprintf(stderr, "[DS] sound: the waiting list does not end: first %08X (%08X %08X), list %08X %08X, voice flags %04X state %02X handles %02X, %s\n", v, MEM32(v), MEM32(v + 4), MEM32(head), MEM32(head + 4),
+                             MEM16(v - 0x54 + 0x12), MEM8(v - 0x54 + 0x65), MEM8(v - 0x54 + 0x64), knot ? "a knot" : "they come back");
+    if (knot) {
+        for (last = head, p = MEM32(head + 4), n = 0; p > 0x10000 && p != head && MEM32(p + 4) != p && n < 1024; n++) { last = p; p = MEM32(p + 4); }
+        if (p == head && n) { for (last = head, p = MEM32(head + 4); p != head; p = MEM32(p + 4)) { MEM32(p) = last; last = p; } MEM32(head) = last; }
+        else MEM32(head) = MEM32(head + 4) = head;
+    }
+    fflush(stderr);
+    return 1;
 }
 
 /* The status call. The wait above normally ends within 15 ms. A safety net,

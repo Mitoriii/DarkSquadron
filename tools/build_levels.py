@@ -25,9 +25,9 @@ data.dat holds a directory of level sizes; data.dat.patch lists the bytes of
 it that change, as lines of "offset original new" in hex. The game executable
 applies it to its own copy of data.dat when it starts.
 """
-import os, struct, sys, zlib
+import hashlib, os, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lvbuild
+import lvbuild, ground_level
 
 SPACE_ENTRY = 'prototype01_lvl/08'      # the level file that is replaced
 SPACE_RECORD = 'prototype01.08'         # its record in data.dat's directory
@@ -262,28 +262,18 @@ def resdir_patch(data_dir, data_dat, records):
     with open(data_dat, 'rb') as f:
         f.seek(at)
         old = f.read(length)
-    new = bytearray(old)
+    lines = ['# data.dat: offset, original bytes, new bytes (hex). Written by tools/build_levels.py.']
     for name, level in records.items():
-        i = new.find(name.encode('latin1') + b'\0')
+        i = old.find(name.encode('latin1') + b'\0')
         if i < 0:
             raise SystemExit('no directory record for ' + name)
-        packed = len(zlib.compress(level, 9))
-        struct.pack_into('<3I', new, i + 64, len(level), 0x80000000 | packed, zlib.adler32(level) & 0xFFFFFFFF)
-    lines = ['# data.dat: offset, original bytes, new bytes (hex). Written by tools/build_levels.py.']
-    i = 0
-    while i < length:
-        if old[i] == new[i]:
-            i += 1
-            continue
-        j = i
-        while j < length and j - i < 16 and (old[j] != new[j] or (j + 1 < length and old[j + 1] != new[j + 1])):
-            j += 1
-        lines.append('%X %s %s' % (at + i, old[i:j].hex(), bytes(new[i:j]).hex()))
-        i = j
+        new = struct.pack('<3I', len(level), 0x80000000 | len(zlib.compress(level, 9)), zlib.adler32(level) & 0xFFFFFFFF)
+        # the whole record, also the bytes that do not change: the player's copy may hold those of another version
+        lines.append('%X %s %s' % (at + i + 64, old[i + 64:i + 76].hex(), new.hex()))
     return '\n'.join(lines) + '\n'
 
 
-def main(data, out):
+def main(data, out, trilogy=None):
     head, rows = lvbuild.read_dir(os.path.join(data, 'lvlPack00.dir'))
     pack = open(os.path.join(data, 'lvlPack00.dat'), 'rb')
 
@@ -298,15 +288,29 @@ def main(data, out):
     level = space_level(entry)
     city = city_level(entry)
     os.makedirs(out, exist_ok=True)
+    files, sizes = {SPACE_ENTRY: level, CITY_ENTRY: city}, {SPACE_RECORD: level, CITY_RECORD: city}
+    street, pool = ground_level.ground_level(entry, data, trilogy, texture_pool)
+    files[ground_level.GROUND_ENTRY] = sizes[ground_level.GROUND_RECORD] = street
+    if pool:
+        with open(os.path.join(out, 'bData.pool'), 'wb') as f:
+            f.write(pool)
     lvbuild.rebuild_pack(os.path.join(data, 'lvlPack00.dir'), os.path.join(data, 'lvlPack00.dat'),
-                         os.path.join(out, 'lvlPack00.dir'), os.path.join(out, 'lvlPack00.dat'), {SPACE_ENTRY: level, CITY_ENTRY: city})
-    patch = resdir_patch(os.path.join(data, 'data.dir'), os.path.join(data, 'data.dat'), {SPACE_RECORD: level, CITY_RECORD: city})
+                         os.path.join(out, 'lvlPack00.dir'), os.path.join(out, 'lvlPack00.dat'), files)
+    patch = resdir_patch(os.path.join(data, 'data.dir'), os.path.join(data, 'data.dat'), sizes)
     with open(os.path.join(out, 'data.dat.patch'), 'w', newline='\n') as f:
         f.write(patch)
+    if not pool and os.path.exists(os.path.join(out, 'bData.pool')):       # of an earlier installation
+        os.remove(os.path.join(out, 'bData.pool'))
+    digest = hashlib.sha256()                       # Launch.bat copies the set again when this changes
+    for name in ('lvlPack00.dat', 'lvlPack00.dir', 'data.dat.patch') + (('bData.pool',) if pool else ()):
+        with open(os.path.join(out, name), 'rb') as f:
+            digest.update(f.read())
+    with open(os.path.join(out, 'levels.id'), 'w', newline='\n') as f:
+        f.write(digest.hexdigest() + '\n')
     print('written to %s: lvlPack00.dat, lvlPack00.dir, data.dat.patch (%d change(s))' % (out, patch.count('\n') - 1))
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])

@@ -157,7 +157,7 @@ static DWORD WINAPI tune_run(LPVOID u)
     }
 }
 
-void ds_game_music(int mission)         /* 1 to 8, 0 = free flight: the pause menu's only */
+void ds_game_music(int mission)         /* 1 to 7, 0 = free flight: the pause menu's only */
 {
     if (tune_n >= 0 || (!ds_game_music_on && mission != 99) || getenv("RECOMP_MUTE")) return;
     tune_n = mission; ds_voice_beat();

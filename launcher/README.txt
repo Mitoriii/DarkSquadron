@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 59, 31 December 2026 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 60, 1 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -13,7 +13,7 @@ Installation
    into a "bridge" subfolder, about 25 MB; this happens once.
 
 OPERATION SANDSTORM
-Eight missions flown for the Empire, made from what the prototype contains: its
+Seven missions flown for the Empire, made from what the prototype contains: its
 four levels, its craft, and a space battle that was on the disc but that the
 prototype never loads in single player. Each mission has objectives given over
 the radio (the two lines of text above "Prestige") and listed in the pause menu
@@ -28,29 +28,41 @@ The best medal of each mission is kept in game\campaign.txt.
                     (their guns shoot back), shoot down four X-wings, then
                     stop three corvettes before one is out of reach
                     (the radio warns you half a minute before).
- 2 Hammer Fall      TIE Bomber. Bomb the five turbolasers east of the city: fly
-                    level over them and release with B. Then three X-wings,
-                    and two armed balloons to bring down within 3 minutes.
- 3 Iron Patrol      AT-ST. Walk into the city (the radio line gives the distance
-                    to the next point), hold the plaza for two minutes while
-                    A-wings attack, then reach the north road within 3 minutes.
- 4 Furball at Dusk  TIE Interceptor. Shoot down six X-wings. Then four Rebel
+ 2 Ground Assault   AT-ST, the same city, on foot. A transport sets you down at
+                    the gate. Destroy the two guns that cover it, then the
+                    three on the plaza, hold the plaza for a minute and a
+                    half against the counter-attack, and reach the north road.
+ 3 Furball at Dusk  TIE Interceptor. Shoot down six X-wings. Then four Rebel
                     aces come after you: they sit on your tail and fire. Turn
                     hard, brake or boost to shake them, and shoot down six more
                     within 5 minutes.
- 5 Night Hunt       TIE Advanced. Twelve X-wings circle over the dunes. Shoot
+ 4 Night Hunt       TIE Advanced. Twelve X-wings circle over the dunes. Shoot
                     down five within 5 minutes, then five more. Mind the ground.
- 6 Gunner's Chair   The gun port of a stranded shuttle. Shoot down four
+ 5 Gunner's Chair   The gun port of a stranded shuttle. Shoot down four
                     fighters, stop three Y-wing bombers before they release,
                     then hold out until the Star Destroyer arrives.
- 7 Safe Passage     Lambda shuttle. Lay three sensor buoys in the Rebel fighter
+ 6 Safe Passage     Lambda shuttle. Lay three sensor buoys in the Rebel fighter
                     lane (hold position on each marker), stay within range of
                     the Rebel cruiser while it is scanned, without touching it,
                     then get back to the Star Destroyer in time.
- 8 Fleet Action     TIE Advanced. Six fighters, then both corvettes before they
+ 7 Fleet Action     TIE Advanced. Six fighters, then both corvettes before they
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 60
+- A new second mission, Ground Assault: the AT-ST in the streets of the city that
+  First Strike cleared from the air. It replaces Hammer Fall and Iron Patrol; the
+  campaign has seven missions, and your medals in the others are kept.
+- It opens on the prototype's own walker transport, which the prototype never flies: four
+  of them leave the Star Destroyer, and the first sets its box down at the gate. The
+  box opens, with your walker inside.
+- Rebel infantry and gun turrets in the streets. They come from the Trilogy prototype
+  and are in this build's "campaign" folder.
+- Shoot the soldiers, or walk over them. A lost walker is replaced where you met your
+  last objective.
+- The mission has its own music, music\mission-2.ogg.
+- Fixed: the picture could stop, with the sound still going, when many guns fired at once.
 
 New in trial 59
 - One window from the menu to the missions and back. The game starts afresh for every
@@ -141,7 +153,7 @@ New in trial 50
 
 New in trial 49
 - START no longer opens a list: it opens the bridge of a Star Destroyer, with Darth
-  Vader at the window and one hologram for each of the eight missions. The screen
+  Vader at the window and one hologram for each of the seven missions. The screen
   was in the prototype's program; its data came from another build.
   Left / right     the other missions (stick, D-pad, A D or the arrow keys)
   Y / Triangle     the mission's description, spoken as well (V on the keyboard)
@@ -268,7 +280,7 @@ New in trial 39
 
 New in trial 38
 - Main menu, with the Dark Squadron logo and its own music.
-  START        the eight missions, with the best medal and time of each (on the
+  START        the seven missions, with the best medal and time of each (on the
                bridge since trial 49). It opens on the first mission not completed yet.
   FREE FLIGHT  five levels without missions.
   OPTIONS      graphics card or software renderer, full screen, menu music,
@@ -372,7 +384,7 @@ Also new in trial 30
 
 Changing mission or level in game
 - F1 (or both stick buttons of the gamepad pressed together) opens a menu:
-  the eight missions with the medal won, then five levels in free flight (no
+  the seven missions with the medal won, then five levels in free flight (no
   missions, the prototype as it is), then the main menu.
   Up and down arrows or the D-pad, then Enter or A. A digit loads directly.
   F1, Escape or B closes the menu.

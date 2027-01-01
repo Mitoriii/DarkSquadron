@@ -5,7 +5,7 @@
 # Dark Squadron on PC
 
 A PC port of the *Star Wars: Dark Squadron* Xbox prototype of 30 June 2004 (Factor 5),
-made by static recompilation, with a campaign of eight missions built from what the
+made by static recompilation, with a campaign of seven missions built from what the
 prototype contains: **Operation Sandstorm**.
 
 This repository holds the port's own code, its tools and an installer. It holds **no file
@@ -19,6 +19,8 @@ your machine, from your own copy of the prototype.
 - Optional: your own copy of the "Trilogy" build (`bData.pool`, `gTexPool.cData`,
   `lvlPack00` to `lvlPack13`...). With it, START opens the bridge of a Star Destroyer,
   with Darth Vader and one hologram for each mission. Without it, START opens a list.
+  The soldiers and the guns of Ground Assault come from it too; without it, the prototype's
+  own turbolasers hold the streets.
 - Windows 10 or 11, 64-bit, with a graphics card that does OpenGL 2.1 (a software renderer
   is there as a reference, far too slow to play).
 - About 4 GB of free disk space for the build, and an Internet connection the first time.
@@ -67,19 +69,18 @@ describes the missions, the keys and the gamepad.
 
 ## Operation Sandstorm
 
-Eight missions flown for the Empire, with radio lines, time limits, a result screen and
+Seven missions flown for the Empire, with radio lines, time limits, a result screen and
 bronze, silver and gold medals. The text is drawn by the game itself, in its own font.
 
 | # | Mission | Craft | Level |
 |---|---------|-------|-------|
 | 1 | First Strike | TIE Fighter | the city and its sensor balloons |
-| 2 | Hammer Fall | TIE Bomber | the city's turbolasers |
-| 3 | Iron Patrol | AT-ST | the city, on foot |
-| 4 | Furball at Dusk | TIE Interceptor | the dogfight at sunset |
-| 5 | Night Hunt | TIE Advanced | the desert at night |
-| 6 | Gunner's Chair | shuttle gun port | the space battle |
-| 7 | Safe Passage | Lambda shuttle | the space battle |
-| 8 | Fleet Action | TIE Advanced | the space battle |
+| 2 | Ground Assault | AT-ST | the streets of the city |
+| 3 | Furball at Dusk | TIE Interceptor | the dogfight at sunset |
+| 4 | Night Hunt | TIE Advanced | the desert at night |
+| 5 | Gunner's Chair | shuttle gun port | the space battle |
+| 6 | Safe Passage | Lambda shuttle | the space battle |
+| 7 | Fleet Action | TIE Advanced | the space battle |
 
 The space battle is the prototype's own two-player level (`prototype_online03`), which the
 single-player game never loads. `tools/build_levels.py` puts it in place of the empty

@@ -1,7 +1,7 @@
 #!/bin/bash
 # pause.sh TAG MISSION WAIT [KEY ...] [NAME=value ...]
 #
-# Play campaign mission MISSION (1 to 8; 0 = free flight in the city), wait
+# Play campaign mission MISSION (1 to 7; 0 = free flight in the city), wait
 # WAIT seconds, press START (the Enter key) to open the game's pause menu,
 # then press each KEY (a Windows virtual-key code, e.g. 0x53 for S = stick
 # down, 0x5A for Z = the A button, 0x0D for Enter = START).
