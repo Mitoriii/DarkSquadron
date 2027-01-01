@@ -136,7 +136,8 @@ eight missions: it replaces Hammer Fall (TIE Bomber) and Iron Patrol (AT-ST), an
 
 `tools/ground_level.py` builds its level from the prototype's AT-ST level
 (`prototype01_lvl/02`): three more walker transports beside the level's own, five guns, four
-manned tripods and fourteen squads on foot (76 soldiers). The guns and the soldiers are not in the prototype: they are read
+manned tripods and fourteen squads on foot (76 soldiers). The four tripods (type 87) do
+not show up in the game yet: their records are there, no object comes of them. The guns and the soldiers are not in the prototype: they are read
 from the player's own Trilogy folder (Hoth and Yavin levels) and their models are added to the
 prototype's model file, so `campaign` holds a `bData.pool` too. `build_levels.py DATA OUT TRILOGY`
 does it; without the third argument
