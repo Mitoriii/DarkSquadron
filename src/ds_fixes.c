@@ -1934,6 +1934,12 @@ void sub_002CB850(void)
     static int stems = -1; uint32_t R = g_ecx; int i;
     if (stems < 0) stems = getenv("DS_RADAR_STEMS") != NULL;
     if (!stems && R > 0x10000) for (i = 0; i < 127; i++) MEMF(R + 0x5F4 + 4 * i) = 0;
+    {   static int lg = -1; static unsigned n; if (lg < 0) lg = getenv("DS_RADARLOG") != NULL;
+        if (lg && R > 0x10000 && n % 600 < 6) fprintf(stderr, "[RADARDOTS] call %u at %lu ms, ret %08X, %d dots, slot31 %.3f %.3f\n", n, GetTickCount(), MEM32(g_esp), (int)MEM32(R + 0x9FC), MEMF(R + 12 * 31), MEMF(R + 12 * 31 + 4));
+        if (lg && R > 0x10000 && ++n % 600 == 0) { int c = (int)MEM32(R + 0x9FC);
+            fprintf(stderr, "[RADARDOTS] %d dots, range %g\n", c, MEMF(0x683024));
+            for (i = 0; i < c && i < 127; i++) { unsigned k = MEM8(R + 0x86F + i); fprintf(stderr, "[RADARDOTS] %d: slot %u flags %02X at %.3f %.3f %.3f\n", i, k, MEM8(R + 0x7F0 + k), MEMF(R + 12 * k), MEMF(R + 12 * k + 4), MEMF(R + 12 * k + 8)); }
+            fflush(stderr); } }
     sub_002CB850_orig();
 }
 

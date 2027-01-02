@@ -418,7 +418,7 @@ static const struct ds_edit ed_furball[] = {
  * finish them before the player gets there. In a mission they wait for the
  * player and take a few hits. */
 static const struct ds_edit ed_ground_assault[] = {
-    { 80, -1, 1, 120, 1 }, { 68, -1, 1, 120, 1 }, { 142, -1, 1, 0 }, { 186, -1, 0, 900 }, { 124, -1, 0, 40, 1 }, { 138, -1, 0, 30000 }, { 85, -1, 0, 400 },
+    { 80, -1, 1, 120, 1 }, { 68, -1, 1, 120, 1 }, { 142, -1, 1, 0 }, { 186, -1, 0, 900 }, { 124, -1, 0, 40, 1 }, { 138, -1, 0, 30000 }, { 85, -1, 1, 90 },
 };
 static const struct ds_stage st_ground_assault[] = {
     { 3, 0, 0 }, { G_LOADER, 0, 0 }, { G_LOADER + 1, 0, 0 }, { G_LOADER + 2, 0, 0 }, { G_LOADER + 3, 0, 0 }, { G_LOADER + 4, 0, 0 }, { 689, 0, 0 },     /* the landings */
@@ -859,6 +859,10 @@ int ds_campaign_hit(uint32_t obj, uint32_t dat, uint32_t hit)
     m = &missions[M.id];
     if (!m->nedits) return 1;
     type = MEM16(dat); serial = MEM32(dat + 4);
+    if (M.id == 1 && obj > 0x10000 && (MEM32(obj + 0x13C) & 0x4000u) && MEM32(hit + 0xC) == 6 && MEM32(hit + 4) != 0xFFFFFFFFu) {
+        at = ds_call(sub_000C5EB0, MEM32(hit + 4), 0, 0, 0);    /* the walker does not hurt itself on a tripod gun: it treads on it, see tripod_tick() */
+        if (at > 0x10000 && MEM32(at) == 0x548EA4u) return 0;
+    }
     for (i = 0; i < m->nedits; i++) {
         const struct ds_edit *e = &m->edits[i];
         if (!e->player_only || (uint32_t)e->type != type || (e->serial >= 0 && (uint32_t)e->serial != serial)) continue;
@@ -1643,11 +1647,17 @@ static int tgt_mark(uint32_t o, uint32_t v)
     return 1;
 }
 
+#define RADAR_GROUND 700.0f
 static void radar_tick(float now)
 {
     static float t_next; static ds_ent_t e[3000]; static int groups = -1;
     int types[16], nt, serials[32], ns, reach, idle, n, i, j, found = 0;
     float px = 0, py = 0, pz = 0, best = 0; uint32_t pl = 0, R = MEM32(0x9EC454), team; static int added[3];
+    {   /* how far the radar sees (0x683024, 8000 units in the prototype): on foot everything is within a few
+         * hundred units, and all the dots sat in one heap in the middle of the disc, under the objective's cone */
+        static float range = -1; if (range < 0) { const char *q = getenv("DS_RADAR_RANGE"); range = q ? (float)atof(q) : 0; }
+        MEMF(0x683024) = range > 0 ? range : M.id == 1 ? RADAR_GROUND : 8000.0f;
+    }
     if (now >= t_next - 1.0f && now < t_next) return;
     t_next = now + 0.2f;
     if (R < 0x10000 || R >= 0x10000000u) return;
@@ -1704,6 +1714,9 @@ static void radar_tick(float now)
         ds_call(sub_000B16C0, o, 0, 1, a);
         added[g - 0x2B]++;
     }
+    {   static int said; if (!said && now > 8 && getenv("DS_RADARLOG")) { said = 1;
+            for (i = 0; i < n; i++) if (MEM32(e[i].obj + 0x54) & 0x3800u) fprintf(stderr, "[RADAR] dot: type %d serial %u team %u groups %X at %.0f %.0f %.0f from the player, flags %08X\n", (int)e[i].type, e[i].serial, MEM32(e[i].obj + 0xD0),
+                (MEM32(e[i].obj + 0x54) >> 11) & 7, MEMF(e[i].obj + 0x88) - MEMF(pl + 0x88), MEMF(e[i].obj + 0x8C) - MEMF(pl + 0x8C), MEMF(e[i].obj + 0x90) - MEMF(pl + 0x90), MEM32(e[i].obj + 0x13C)); } }
     if (getenv("DS_RADARLOG")) { fprintf(stderr, "[RADAR] groups: added %d green, %d red, %d blue; the radar holds %u first, then %u %u %u %u\n", added[0], added[1], added[2],
         MEM32(R + 0x9EC), MEM32(R + 0x9F0), MEM32(R + 0x9F4), MEM32(R + 0x9F8), MEM32(R + 0x9FC)); fflush(stderr); }
 }
@@ -2051,8 +2064,12 @@ static int house_hidden(struct house *h)
 #define BOX_LIFT 3.4f
 #define BOX_GONE 260.0f         /* an empty box is taken away when the player is this far from it */
 /* The Rebel soldiers (class at 0x55601C, from Trilogy's Yavin) are a model about twice the size of the stormtroopers (Kothlis). */
-#define REBEL(o) (MEM32(o) == 0x55601C)
+#define REBEL(o) (MEM32(o) == 0x55601C || MEM32(o) == 0x548EA4)       /* the second: the tripod gun and the Rebel who serves it */
 #define REBEL_SCALE 0.5f
+/* The tripod guns of the street (class at 0x548EA4, serials G_EWEB...): the game leaves them idle, so the port serves them. */
+#define TRIPOD_GUN 0x548EA4u
+#define TRIPOD_RANGE 150.0f     /* they open fire when the player's walker is this near */
+#define TRIPOD_EVERY 2.4f       /* seconds between two bolts of one gun */
 static float rebel_scale(void) { static float v; if (v == 0) { const char *e = getenv("DS_REBEL_SCALE"); v = e ? (float)atof(e) : REBEL_SCALE; if (v <= 0) v = REBEL_SCALE; } return v; }
 extern void sub_000C6FF0_orig(void);
 #define AIR (6 + 4)
@@ -2063,6 +2080,7 @@ void sub_000C6FF0(void)
     uint32_t o = g_ecx; float keep[9]; int k, j;
     if (M.id == 1 && o == ds_player_body && M.cut == 1 && M.phase == 0 && M.cut_shot) {      /* in its box: on the floor of it, not under it */
         float y = MEMF(o + 0x110);
+        if (M.cut_t < 5.85f) { g_esp += 12; return; }            /* not there before its box has come down over it: the game stands it on the sand whatever it is told */
         MEMF(o + 0x110) = y + BOX_LIFT; sub_000C6FF0_orig(); MEMF(o + 0x110) = y; return;
     }
     {   static int asked; static uint32_t vt; static int left = 60;             /* DS_DRAWLOG=class: what is drawn for the objects of it */
@@ -2082,7 +2100,16 @@ void sub_000C6FF0(void)
     }
     if (M.id != 1 || o < 0x10000 || !(ALLY(o) || REBEL(o))) { sub_000C6FF0_orig(); return; }
     {   float sc = ALLY(o) ? ALLY_SCALE : rebel_scale();
-        for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) { uint32_t a = o + 0xF4 + 16 * k + 4 * j; keep[3 * k + j] = MEMF(a); MEMF(a) *= sc; } }
+        for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) { uint32_t a = o + 0xF4 + 16 * k + 4 * j; keep[3 * k + j] = MEMF(a); MEMF(a) *= sc; }
+        if (MEM32(o) == TRIPOD_GUN && ds_player_body > 0x10000 && !M.cut) {     /* the gun is turned on the player's walker: see tripod_tick() */
+            float x = MEMF(ds_player_body + 0x88) - MEMF(o + 0x100), z = MEMF(ds_player_body + 0x90) - MEMF(o + 0x120), l = sqrtf(x * x + z * z);
+            if (l > 1 && l < TRIPOD_RANGE * 2) {                /* the axes are the columns: right, up, and forward, along which the barrel lies */
+                x *= sc / l; z *= sc / l;
+                MEMF(o + 0xF4) = z; MEMF(o + 0x104) = 0; MEMF(o + 0x114) = -x;
+                MEMF(o + 0xF8) = 0; MEMF(o + 0x108) = sc; MEMF(o + 0x118) = 0;
+                MEMF(o + 0xFC) = x; MEMF(o + 0x10C) = 0; MEMF(o + 0x11C) = z;
+            }
+        } }
     sub_000C6FF0_orig();
     for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) MEMF(o + 0xF4 + 16 * k + 4 * j) = keep[3 * k + j];
 }
@@ -2226,6 +2253,31 @@ static void air_shot(uint32_t owner, const float *p, const float *dir, int kind)
     ds_call(sub_001EF8B0_orig, air_def[kind], m, 6, a);
     g_esp = sp;
 }
+/* A Rebel tripod gun fires at the player's walker when it is near: a bolt of the Rebel guns' every TRIPOD_EVERY
+ * seconds, not too well aimed (the mission is to stay easy). */
+static void tripod_tick(float now, ds_ent_t *e, int n, uint32_t pl)
+{
+    static float next[8]; static int turn; int i, j;
+    if (M.id != 1 || M.cut || !pl || M.state != S_RUN) return;
+    for (i = 0; i < n; i++) {
+        uint32_t o = e[i].obj; int k = (int)e[i].serial - G_EWEB; float p[3], d[3], l = 0;
+        if (e[i].type != 85 || k < 0 || k >= 8 || MEM32(o) != TRIPOD_GUN || (int)MEM32(o + 0xD4) <= 0 || (MEM32(o + 0x13C) & 0x400000u)) continue;
+        for (j = 0; j < 3; j++) { p[j] = MEMF(o + 0x88 + 4 * j); d[j] = MEMF(pl + 0x88 + 4 * j) - p[j]; }
+        p[1] += 1.6f; d[1] += 5.0f - 1.6f;
+        if (d[0] * d[0] + d[2] * d[2] < 36 && e[i].handler) {   /* under the walker's feet */
+            ds_hit(e[i].handler, MEM32(pl + 4), 2, 0, 1000);
+            continue;
+        }
+        if (d[0] * d[0] + d[2] * d[2] > TRIPOD_RANGE * TRIPOD_RANGE) continue;
+        if (next[k] == 0 || next[k] > now + 10) next[k] = now + 1.0f + 0.4f * k;
+        if (now < next[k]) continue;
+        next[k] = now + TRIPOD_EVERY; turn++;
+        for (j = 0; j < 3; j++) { d[j] += (float)((turn * 7 + j * 5) % 11 - 5) * 0.7f; l += d[j] * d[j]; }
+        l = sqrtf(l); for (j = 0; j < 3; j++) { d[j] /= l; p[j] += 2.5f * d[j]; }
+        if (getenv("DS_KILLLOG")) fprintf(stderr, "[TRIPOD] gun %d fires from %.0f %.0f %.0f (bolt %08X)\n", k, p[0], p[1], p[2], air_def[1]);
+        air_shot(MEM32(o + 4), p, d, 1);
+    }
+}
 static void air_tick(float now)
 {
     static ds_ent_t e[3000]; static float t, prev, next_loss, shot[AIR], fl[3], next_x; static int lost, lostx; uint32_t ob[AIR] = {0}, hd[AIR] = {0}, fk[3] = {0}, hf[3] = {0}, pl = 0; int i, k, j, n; float dt = now - prev;
@@ -2239,6 +2291,7 @@ static void air_tick(float now)
         if (fabsf(x - air_mid[0]) + fabsf(z - air_mid[1]) > 400) w = 1;
         air_mid[0] += w * (x - air_mid[0]); air_mid[1] += w * (z - air_mid[1]);
     }
+    tripod_tick(now, e, n, pl);
     for (i = 0; i < n; i++) {
         uint32_t o = e[i].obj; int s = (int)e[i].serial, live = (int)MEM32(o + 0xD4) > 0 && !(MEM32(o + 0x13C) & 0x400000u);
         if (!live || !e[i].handler) continue;
@@ -2332,7 +2385,8 @@ static void infantry_tick(float now)
         for (k = 0; k < n; k++) if (e[k].type == 146)
             for (w = 0x400; w < 0x600; w += 4) {
                 uint32_t r = MEM32(e[k].obj + w);
-                if (r >= 0x80000000u && r < 0x88000000u && !(r & 3) && MEM32(r) == 0x60029 && MEM32(r + 4) - G_TROOP_AREA < 3) { area[MEM32(r + 4) - G_TROOP_AREA] = r; break; }
+                extern int ds_guest_readable(uint32_t a);       /* a word that only looks like a pointer crashed the game once (trial 65) */
+                if (r >= 0x80000000u && r < 0x88000000u && !(r & 3) && ds_guest_readable(r + 4) && MEM32(r) == 0x60029 && MEM32(r + 4) - G_TROOP_AREA < 3) { area[MEM32(r + 4) - G_TROOP_AREA] = r; break; }
             }
     }
     for (i = 0; i < 3; i++) if (area[i]) {
@@ -2514,7 +2568,7 @@ static void street_paths(void)
             d = len * (k - 1) / (N - 3); if (d < 0) d = 0;
             for (i = 1; i < STREET - 1 && d > (a = hypot(street[i][0] - street[i - 1][0], street[i][1] - street[i - 1][1])); i++) d -= a;
             a = hypot(street[i][0] - street[i - 1][0], street[i][1] - street[i - 1][1]);
-            {   double ux = (street[i][0] - street[i - 1][0]) / a, uz = (street[i][1] - street[i - 1][1]) / a, off = k < 2 ? side[w] * 2.5 : side[w];
+            {   double ux = (street[i][0] - street[i - 1][0]) / a, uz = (street[i][1] - street[i - 1][1]) / a, off = k < 2 ? (side[w] < 0 ? -LAND_APART : LAND_APART) : side[w];     /* out of its box */
                 P[k][0] = street[i - 1][0] + ux * d + uz * off; P[k][2] = street[i - 1][1] + uz * d - ux * off; }
             if (k == 0) P[k][2] -= len / (N - 3);
             P[k][1] = ds_ground_under((float)P[k][0], (float)P[k][2]); if (P[k][1] < -1000) P[k][1] = -245;
@@ -2895,6 +2949,10 @@ static void frame(void)
     stage_tick(m, now);
     zone_tick(now);
     guns_tick(now);
+    /* Ground Assault, first shot of the opening scene: the Star Destroyer is seen from below, its hangar is open
+     * and the model has no inside. Since the far side of a surface is left out (trial 63, for First Strike's
+     * balloons) the sky showed through the hull: for that shot the renderer draws that side too, in shadow. */
+    { extern int g_nvgl_inside; g_nvgl_inside = M.id == 1 && M.cut && !M.cut_shot; }
     foot_tick(now);
     walker_start();
     patrol_tick(now);

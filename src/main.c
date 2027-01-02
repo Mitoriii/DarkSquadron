@@ -83,6 +83,15 @@ extern RECOMP_TLS RecompXmm g_xmm0, g_xmm1, g_xmm2, g_xmm3;
 extern RECOMP_TLS RecompXmm g_xmm4, g_xmm5, g_xmm6, g_xmm7;
 extern ptrdiff_t g_xbox_mem_offset;
 
+/* Whether four bytes of the console's memory at `a` can be read: for the few places where the port follows a
+ * pointer it has found by looking for one. */
+int ds_guest_readable(uint32_t a)
+{
+    MEMORY_BASIC_INFORMATION mi;
+    return VirtualQuery((void *)((uintptr_t)g_xbox_mem_offset + a), &mi, sizeof mi) && mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD))
+        && (uintptr_t)g_xbox_mem_offset + a + 4 <= (uintptr_t)mi.BaseAddress + mi.RegionSize;
+}
+
 /* ── XBE Constants ─────────────────────────────────────────── */
 
 /*

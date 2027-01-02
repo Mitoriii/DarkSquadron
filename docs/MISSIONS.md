@@ -210,3 +210,22 @@ out as a black square 40 wide. `frame()` switches these marks off (`DS_GROUND_SC
   infantry lands, two come on the north square with the counter-attack (`G_EWEB`).
 - `DS_TYPELOG=<type>` logs the first three objects of a type, `DS_DRAWLOG=<class>` what is drawn for
   a class, and `DS_TEST_PAD` takes 256 A, 512 B, 1024 X, 2048 Y.
+
+### Trial 65
+
+- Opening scene. The player's walker is not drawn before `M.cut_t` 5.85, when its box is on the sand:
+  the game stands it on the ground whatever height it is given, and it showed under the falling box.
+  Walkers 6 and 7 start their paths at their own boxes (`LAND_APART`), not 15 units from the middle.
+- Tripod guns. `EWEBS` is now six guns in the street that face the player: two before the first
+  battery, two on the way to the north square, two on the square with the counter-attack. The record
+  is still Kothlis's type 85, with the model name changed to Yavin's `fltRebelAssault_tripodShoot`,
+  a Rebel behind a tripod gun (`DS_EWEB_CREW=0` at level build keeps the stormtrooper). They are Rebel
+  (`ed_ground_assault`), 90 hit points, drawn at `REBEL_SCALE`.
+- The game leaves such a gun idle, so the port serves it: `tripod_tick()` fires a Rebel bolt at the
+  player's walker every `TRIPOD_EVERY` (2.4) seconds within `TRIPOD_RANGE` (150), loosely aimed, 10
+  points a hit; the draw wrapper turns the gun on the walker. A walker that steps on a gun destroys
+  it and takes no collision damage from it (`ds_campaign_hit()`).
+- The two guns that stood where the infantry lands are gone: they were in the opening scene's picture.
+- `infantry_tick()` looks through a stormtrooper's object for the pointer to his area. A word that only
+  looked like a pointer crashed the game once at the end of the opening scene: the address is now
+  checked first (`ds_guest_readable()` in `main.c`).

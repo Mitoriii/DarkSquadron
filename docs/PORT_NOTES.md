@@ -292,6 +292,12 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
 - Trial 64: the stem of a dot is as long as the object is above or below the player (`R + 0x5F4`, one
   float for each of the 127 dots). On the small disc stem and dot read as a cone, so the wrapper of
   `sub_002CB850` clears them before the draw. `DS_RADAR_STEMS=1` keeps them.
+- Trial 65: the cones were something else. The dots are a batch of points, and the renderer read the
+  primitive `GL_POINTS`, whose number is 0, as "not set" and drew the batch as triangles
+  (`nvgl_pend_flush_do()` in `nv2a_gl.inc`). With that put right each dot is a small square. The range
+  of the radar is the float at `0x683024` (8000 units): on foot the whole street was a heap at the
+  centre, so `radar_tick()` sets 700 in Ground Assault (`RADAR_GROUND`, `DS_RADAR_RANGE=<n>`).
+  `DS_RADARLOG=1` also lists the dots the game draws (`[RADARDOTS]`).
 - Diagnostics: `DS_RADARLOG=1`, `DS_RADAR_TEST="dx,dz"` (the objective is that far from the player),
   `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
 - Checked under Wine only. Open: with the software renderer the cone leaves faint copies beside it.
@@ -685,6 +691,12 @@ writes a `[MUSIC]` line when a file is there but cannot be opened.
   both. It now drops the side the game asks to drop (registers 0x0308, 0x039C, 0x03A0; `cg_Cull`), with the winding
   reversed, as the picture is upside down for OpenGL. Not on the CPU path, which does not turn the odd triangles of a
   strip. `RECOMP_GL_CULL=0` draws both sides again.
+  Trial 65: the Star Destroyer's hangar is open and the model has no inside, so the sky showed through
+  the hull in the opening scene of Ground Assault. While `g_nvgl_inside` is set (the port sets it for
+  the first shot of that scene only, as the pass shows seams on models seen close; `RECOMP_GL_CULL=2` everywhere) the side of a solid surface that the game throws away
+  is drawn in a second pass, dark and a little further away: the opening is in shadow. A marker
+  written into the game's command stream around the ship's draw was tried first: model draws are
+  deferred, so it brackets nothing.
 - The walker's head (`sub_0027D390`): the guns are aimed through the picture's camera, and the head follows the
   guns. In a cutscene the head turned with the cutscene's camera; the function now gets the last camera of the game
   itself. `walk_spot()` brings the legs under the head at the same time.

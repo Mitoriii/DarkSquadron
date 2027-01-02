@@ -69,9 +69,11 @@ TROOPERS = [      # the Imperial infantry: where a squad starts, how many. Each 
     (11478, -243.3, 5592, 4), (11524, -241.6, 5592, 4), (11501, -244.1, 5575, 4),
 ]
 TROOPER_AREA = (10, 50, 14)
-EWEBS = [         # the stormtroopers' E-Web guns (Trilogy's Kothlis, type 85): where the infantry sets out from
-    (11476, -242.0, 5612, 0), (11526, -241.6, 5612, 0),
-    (11780, -242.2, 6846, 0), (11820, -244.2, 6846, 0),         # two more to hold the north square: they come with the counter-attack
+EWEBS = [         # tripod guns in the street, served by Rebels and facing the way the player comes. The gun is the
+                  # E-Web of Trilogy's Kothlis (type 85), its crew the Rebel of Yavin's tripod gun.
+    (11487, -245.0, 5792, 180), (11565, -250.8, 6051, 180),     # the height: 1.7 above the ground, the tripod's feet
+    (11780, -240.5, 6846, 180), (11820, -242.5, 6846, 180),     # two more to hold the north square: they come with the counter-attack
+    (11645, -264.9, 6371, 225), (11811, -253.1, 6675, 180),
 ]
 EWEB = 85
 CREWS = [         # three Rebels who serve each battery, beside it: the prototype's turbolaser comes with a stormtrooper at its desk
@@ -332,6 +334,15 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
     serial += 3 * n
     new += houses(serial)
     eweb = first_of(records(dict(k_level)['dat']), EWEB, 248)
+    if os.environ.get('DS_EWEB_CREW', '1') == '1':             # the Rebel's model in the stormtrooper's place: the name ends where the next field begins
+        old, crew = b'fltstormtrooper_tripodgun\0', b'fltrebelassault_tripodshoot\0'
+        at = eweb.find(old)
+        if at != 0xC4 or struct.unpack_from('<2I', eweb, 0x4C) != (0xC4, 0xDE):
+            raise SystemExit('Trilogy: the E-Web record is not the one expected')
+        eweb = bytearray(eweb)
+        eweb[at:at + len(crew)] = crew
+        struct.pack_into('<I', eweb, 0x50, at + len(crew) - 1)
+        eweb = bytes(eweb)
     new += [placed(eweb, first + len(new) + i, *g) for i, g in enumerate(EWEBS)]
     serial, n = first + len(new), len(CREWS)
     for i, (x, y, z, q) in enumerate(CREWS):

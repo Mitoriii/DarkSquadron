@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 64, 2 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 65, 2 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -50,6 +50,19 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 65
+- Radar: the dots are dots. They were drawn as triangles, which is what looked
+  like cones. On foot the radar also covers a shorter range, so that the street
+  is no longer a heap in the middle.
+- Ground Assault, opening scene: the sky no longer shows through the Star
+  Destroyer. Its open hangar is in shadow.
+- Ground Assault, landing: your AT-ST is not seen before its box is on the
+  ground, and the two other AT-STs walk out of their own boxes.
+- Tripod guns: six of them in the street and on the north square, each served
+  by a Rebel soldier. They turn on your walker and fire at it. Shoot them or
+  walk over them. The stormtroopers' guns where the infantry lands are gone.
+- Ground Assault: a crash seen once, as the opening scene ended, is fixed.
 
 New in trial 64
 - Ground Assault: the mission's music plays. Its file also held a picture,

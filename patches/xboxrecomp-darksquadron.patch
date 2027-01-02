@@ -763,10 +763,10 @@ index 87788ed..78a9544 100644
  #endif /* NV2A_BACKEND_H */
 diff --git a/src/kernel/nv2a_gl.inc b/src/kernel/nv2a_gl.inc
 new file mode 100644
-index 0000000..a14d3b4
+index 0000000..64c4512
 --- /dev/null
 +++ b/src/kernel/nv2a_gl.inc
-@@ -0,0 +1,2945 @@
+@@ -0,0 +1,2964 @@
 +/*
 + * nv2a_gl.inc - the transform pipeline's triangles on the host GPU (OpenGL).
 + *
@@ -1012,6 +1012,10 @@ index 0000000..a14d3b4
 + * next thing that changes what the driver sees is about to be sent. */
 +static struct { uint32_t nvert, nidx, nact, mask, batches; int off, skip; GLenum mode; } s_pend;
 +static void nvgl_pend_flush_do(void);
++/* Set by the title's port layer (or RECOMP_GL_CULL=2): the side of a solid surface that the game throws away is
++ * drawn after all, dark and a little further, so that an open model shows a shadowed inside and not the sky. */
++int g_nvgl_inside;
++static int s_pend_inside;       /* for the batch being gathered: 0 no, 1 the back is the side thrown away, 2 the front */
 +#define nvgl_pend_flush() do { if (s_pend.nidx) nvgl_pend_flush_do(); } while (0)
 +/* Counts the state calls sent, so that a batch can tell that nothing was
 + * touched since the one before it. */
@@ -2736,10 +2740,14 @@ index 0000000..a14d3b4
 +         * the front winds the other way. RECOMP_GL_CULL=0: both sides. */
 +        static int mode = -1;
 +        if (mode < 0) { const char *e = getenv("RECOMP_GL_CULL"); mode = e ? atoi(e) : 1; }
++        s_pend_inside = 0;
 +        if (mode && (s_reg[0x0308 / 4] & 1) && s_reg[0x039C / 4] != 0x408u) {
 +            uint32_t back = s_reg[0x039C / 4] != 0x404u, ccw = s_reg[0x03A0 / 4] == 0x901u;
 +            cg_Cull(back, !ccw);
 +            cg_Enable(GL_CULL_FACE);
++            /* A hull that is open and has no inside (see g_nvgl_inside): the far side of solid surfaces is drawn too, in shadow. */
++            if ((g_nvgl_inside || mode == 2) && s_gpu.depth_test && !(s_gpu.blend_enable && !(s_gpu.blend_sfactor == 1 && s_gpu.blend_dfactor == 0)))
++                s_pend_inside = back ? 1 : 2;
 +        } else
 +            cg_Disable(GL_CULL_FACE);
 +    }
@@ -3064,7 +3072,18 @@ index 0000000..a14d3b4
 +    if (!nidx)
 +        return;
 +    if (!s_pend.skip)
-+        nvglDrawRangeElements(s_pend.mode ? s_pend.mode : GL_TRIANGLES, 0, nvert - 1, (GLsizei)nidx, GL_UNSIGNED_INT, s_gl.ib);
++        nvglDrawRangeElements(s_pend.mode /* GL_POINTS is 0: it was taken for "not set" and the radar's dots were drawn as triangles */, 0, nvert - 1, (GLsizei)nidx, GL_UNSIGNED_INT, s_gl.ib);
++    if (!s_pend.skip && s_pend_inside && s_pend.mode != GL_POINTS && s_pend.mode != GL_LINES) {
++        glCullFace(s_pend_inside == 1 ? GL_FRONT : GL_BACK);
++        glEnable(GL_BLEND); glBlendFunc(0x8001 /* constant colour */, GL_ZERO); nvglBlendEquation(0x8006); nvglBlendColor(0.22f, 0.22f, 0.24f, 1.0f);
++        glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.0f, 8.0f);
++        nvglDrawRangeElements(s_pend.mode, 0, nvert - 1, (GLsizei)nidx, GL_UNSIGNED_INT, s_gl.ib);
++        glCullFace(s_pend_inside == 1 ? GL_BACK : GL_FRONT);
++        glDisable(GL_BLEND);                                    /* it was off: see where s_pend_inside is set */
++        s_cg.blend_s = s_cg.blend_d = s_cg.blend_eq = -1; s_cg.blend_c_ok = 0;
++        if (s_cg.cap[3] != 1) glDisable(GL_POLYGON_OFFSET_FILL);
++        if (s_cg.po_ok) glPolygonOffset(s_cg.po[0], s_cg.po[1]);
++    }
 +    s_gt_merge++;
 +    d = __builtin_ia32_rdtsc() - t;
 +    s_gt.draw += d;
