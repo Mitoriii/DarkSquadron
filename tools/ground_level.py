@@ -25,11 +25,14 @@ FLOCK, AREA = 166, 0x60029      # a squad; the box it moves about and fights in,
 # What stands where: x, height of the ground, z, heading in degrees. The heights
 # come from the game (DS_TEST_GROUND). The serial numbers follow the order below:
 # src/ds_campaign.c counts on them (G_*).
-GUNS = [        # two that cover the gate, three more along the way
-    (11490, -241.6, 5690, 180), (11459, -244.7, 5757, 150), (11545, -249.0, 5988, 180), (11583, -254.3, 6112, 180), (11700, -261.9, 6408, 240),
+GUNS = [        # two on either side of the street's entrance, three that hold the north square
+    (11470, -241.6, 5650, 180), (11526, -241.6, 5650, 180), (11748, -242.4, 6862, 180), (11852, -245.3, 6940, 180), (11800, -241.2, 6968, 180),
 ]
-FLAK = [        # the anti-aircraft batteries: the prototype's own turbolaser
-    (11586, -241.6, 5938, 180), (11543, -261.9, 6212, 180), (11806, -262.4, 6481, 180),
+FLAK = [        # the anti-aircraft batteries, all on the north square: the prototype's own turbolaser
+    (11780, -243.5, 6865, 180), (11820, -244.2, 6865, 180), (11840, -243.3, 6900, 180),
+]
+FLAK_MORE = [   # three more of them, numbered after everything else
+    (11820, -242.8, 6935, 180), (11780, -239.7, 6935, 180), (11760, -242.4, 6900, 180),
 ]
 SQUADS = [        # soldiers on foot: where a squad starts, how many. Two squads to an area
     (11488, -241.6, 5655, 4), (11510, -241.6, 5640, 4), (11548, -241.3, 5915, 4), (11575, -237.3, 5905, 4), (11572, -253.5, 6068, 4),
@@ -71,15 +74,16 @@ TROOPERS = [      # the Imperial infantry: where a squad starts, how many. Each 
 TROOPER_AREA = (10, 50, 14)
 EWEBS = [         # tripod guns in the street, served by Rebels and facing the way the player comes. The gun is the
                   # E-Web of Trilogy's Kothlis (type 85), its crew the Rebel of Yavin's tripod gun.
-    (11487, -245.0, 5792, 180), (11565, -250.8, 6051, 180),     # the height: 1.7 above the ground, the tripod's feet
-    (11780, -240.5, 6846, 180), (11820, -242.5, 6846, 180),     # two more to hold the north square: they come with the counter-attack
-    (11645, -264.9, 6371, 225), (11811, -253.1, 6675, 180),
+    (11481, -245.0, 5792, 180), (11551, -250.6, 6051, 180),     # the height: 1.7 above the ground, the tripod's feet. Against a wall:
+    (11780, -240.5, 6846, 180), (11820, -242.5, 6846, 180),     # in the middle of the street one stops the walker
+    (11645, -264.9, 6371, 225), (11825, -253.6, 6675, 180),
 ]
 EWEB = 85
 CREWS = [         # three Rebels who serve each battery, beside it: the prototype's turbolaser comes with a stormtrooper at its desk
-    (11575, -241.6, 5938, 3), (11554, -261.9, 6212, 3), (11797, -262.9, 6488, 3),
+    (11769, -243.5, 6865, 3), (11831, -244.2, 6865, 3), (11851, -243.3, 6900, 3), (11831, -242.8, 6935, 3), (11769, -239.7, 6935, 3), (11749, -242.4, 6900, 3),
 ]
 CREW_AREA = (3, 50, 3)
+XWINGS_MORE = 3                 # a Rebel flight that crosses the sky, numbered after everything else
 TIES, XWINGS = 6, 4             # the fight above the city: src/ds_campaign.c flies them
 WALK, LOT = 4.0, 3.0            # room around a gun or a squad; what a gun takes up itself
 
@@ -106,7 +110,7 @@ def house_gap(record, x, z):
 def check_places(houses, log=print):
     """Nothing that stands in the street may stand in a house."""
     worst = None
-    for what, rows, room in (('gun', GUNS, WALK + LOT), ('battery', FLAK, WALK + LOT), ('squad', SQUADS, WALK)):
+    for what, rows, room in (('gun', GUNS, WALK + LOT), ('battery', FLAK + FLAK_MORE, WALK + LOT), ('squad', SQUADS, WALK)):
         for i, row in enumerate(rows):
             gap = min(house_gap(r, row[0], row[2]) for r in houses)
             if gap < room:
@@ -351,6 +355,10 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
         new.append(placed(first_of(yr, AREA), serial + n + i, x, y, z, 0, w28=float(CREW_AREA[0]), w2C=float(CREW_AREA[1]), w30=float(CREW_AREA[2])))
     for i, (x, y, z, q) in enumerate(CREWS):
         new.append(placed(flock, serial + 2 * n + i, x, y, z, 180, wC4=serial + i, wC8=q))
+    log('street level: batteries %s' % [first + len(new) + i for i in range(len(FLAK_MORE))])
+    new += [placed(first_of(own, LASER), first + len(new) + i, *g) for i, g in enumerate(FLAK_MORE)]
+    log('street level: X-wings %s' % [first + len(new) + i for i in range(XWINGS_MORE)])
+    new += [placed(first_of(sky, XWING), first + len(new) + i, 11400 + 60 * i, 560, 6700, w5C=1) for i in range(XWINGS_MORE)]
     log('street level: %d records added from %d, squads from %d, infantry from %d, %d textures, %d models' % (len(new), first, squads, troopers, len(extra), len(keys)))
 
     out = []

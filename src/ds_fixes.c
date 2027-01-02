@@ -1986,10 +1986,11 @@ void sub_0004D180(void)
     if (first) {
         /* The three colours (ABGR) have half alpha, and the screen draws the
          * picture at half alpha again: a quarter, nearly invisible on a PC
-         * screen. Full alpha here, and a lighter blue. DS_TGT_BRIGHT=0: the
+         * screen. Full alpha here, and the colours of the Rogue Squadron
+         * games: pink, green, yellow (red, green, blue in the prototype). DS_TGT_BRIGHT=0: the
          * prototype's values. */
         const char *e = getenv("DS_TGT_BRIGHT"); first = 0;
-        if (!e || atoi(e)) { MEM32(0x5221E0) = 0xFF2828FFu; MEM32(0x5221E4) = 0xFF28FF28u; MEM32(0x5221E8) = 0xFFFFB040u; tgt_green = 1; }
+        if (!e || atoi(e)) { MEM32(0x5221E0) = 0xFFC850F0u /* pink: the enemy */; MEM32(0x5221E4) = 0xFF28FF28u /* green: friends */; MEM32(0x5221E8) = 0xFF20D8FFu /* yellow: the objective */; tgt_green = 1; }
     }
     if (log < 0) log = getenv("DS_TGTLOG") ? 1 : 0;
     if (log && (n++ % 120) < 2) {
@@ -2667,7 +2668,8 @@ void sub_0027D390(void)
         memcpy(cut, XBOX_PTR(view), sizeof cut); memcpy(XBOX_PTR(view), game, sizeof game);
         sub_0027D390_orig();
         memcpy(XBOX_PTR(view), cut, sizeof cut);
-    } else sub_0027D390_orig();
+    } else if (ds_cut_active && !getenv("DS_HEAD_CUT")) g_esp += 8;      /* a mission that opens on a cutscene (Ground Assault): no camera of the game's yet, the head stays as it is */
+    else sub_0027D390_orig();
 }
 static void walk_dump(void);
 extern void sub_0022FE80_orig(void);

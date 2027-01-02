@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 65, 2 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 66, 2 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -29,10 +29,11 @@ The best medal of each mission is kept in game\campaign.txt.
                     stop three corvettes before one is out of reach
                     (the radio warns you half a minute before).
  2 Ground Assault   AT-ST, the same city, on foot. Three transports set three
-                    walkers down at the gate; you lead. Destroy the two guns that
-                    cover it, then the three anti-aircraft batteries that fire at
-                    the TIE Fighters overhead, go up the narrow streets to the
-                    north square, and hold it for 75 seconds.
+                    walkers down at the gate; you lead. Destroy the two guns on
+                    either side of the street's entrance, go up the narrow
+                    streets to the north square, destroy the six anti-aircraft
+                    batteries that fire at the TIE Fighters from there, and
+                    hold the square for 75 seconds.
  3 Furball at Dusk  TIE Interceptor. Shoot down six X-wings. Then four Rebel
                     aces come after you: they sit on your tail and fire. Turn
                     hard, brake or boost to shake them, and shoot down six more
@@ -50,6 +51,28 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 66
+- Ground Assault is laid out anew. The two guns of the gate stand on either
+  side of the street's entrance. The street itself is clear: the guns that
+  stood in the middle of it stopped the walker like a wall. The anti-aircraft
+  batteries, six of them now, are all on the north square, with three turrets
+  and two tripod guns. The order is: the gate, the streets, the batteries,
+  then hold the square.
+- Two transports set walkers down ahead of you on the way, where the street
+  is wide, and a flight of three X-wings crosses the sky.
+- The batteries are seen to fire: long bursts at the TIE Fighters.
+- Rebel soldiers are the size of the stormtroopers. The correction of trial
+  64 never reached them.
+- The other AT-STs are the size of yours. They were a third larger.
+- Opening scene: the two other walkers start inside their boxes, and your own
+  box stays on the sand behind you. Your walker looks ahead when the scene
+  ends; it used to look at the camera.
+- Your AT-ST starts with a full gauge, and a hit shows on it: the walker
+  waits six seconds after a hit before it mends itself.
+- Tripod guns fire bursts of three bolts.
+- Targeting computer: pink for enemies, green for friends, yellow for the
+  objective. A wreck is no longer lit.
 
 New in trial 65
 - Radar: the dots are dots. They were drawn as triangles, which is what looked

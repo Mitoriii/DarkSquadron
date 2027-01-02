@@ -229,3 +229,30 @@ out as a black square 40 wide. `frame()` switches these marks off (`DS_GROUND_SC
 - `infantry_tick()` looks through a stormtrooper's object for the pointer to his area. A word that only
   looked like a pointer crashed the game once at the end of the opening scene: the address is now
   checked first (`ds_guest_readable()` in `main.c`).
+
+### Trial 66
+
+- Order of the phases: the two guns of the gate, reach the north square, the six batteries, hold the
+  square. `GUNS` = two Hoth turrets on either side of the street's entrance and three on the square;
+  `FLAK` and `FLAK_MORE` = six turbolasers in a ring on the square (the last three are numbered after
+  everything else, `G_FLAK2`, so that no other number moves; `tools/ground_level.py` prints it);
+  `EWEBS` stand against a wall. A gun in the middle of a street 24 units wide stopped the walker: that
+  was the "invisible wall".
+- `XWINGS_MORE`: a flight of three X-wings (`G_XWING2`, crafts 10 to 12 of `air_point()`). The fight
+  stays above the square once the player is past z 6600. Batteries fire bursts of four.
+- Landings 3 and 4 come down on the player's way (z 5915 and 6195) as he passes z 5700 and 5990.
+  Walkers 6 and 7 begin their paths on the floor of their boxes. A box takes the height of the real
+  ground again while the player is within 160 units: one let go far away stood on the coarse land.
+- The player's box stays. The game's camera would be inside it, so the walker is put `WALK_OUT` units
+  in front of it as the scene ends, and the box is not shown for the last tenth of a second of the
+  scene and the next 75 pictures (`box_away`): a box is drawn where it was one picture earlier.
+- Soldiers are not drawn by `sub_000C6FF0` but by `sub_0015E520` (matrix at object + 0xF4 as well):
+  the Rebel scale is applied there. `ALLY_SCALE` is 0.31.
+- `sub_0027D390` aims the walker's head through the picture's camera: skipped while a scene of the
+  port's own plays, or the head ends up facing the camera (`DS_HEAD_CUT=1` = as before).
+- The walker's own 600 hit points are kept (`player_hp` 0). It mends itself about 6 points a second,
+  which hid every hit: `tripod_tick()` holds that back for `WALKER_SORE` seconds after a hit.
+- `sub_00297C60` (`playerActorTargeting.cpp`) is the lock-on of a player on foot, not the walker's: it is
+  never called in this mission.
+- Targeting computer colours, ABGR at `0x5221E0` (enemy, pink), `0x5221E4` (friend, green),
+  `0x5221E8` (objective, yellow). `radar_tick()` takes the mark off a wreck.
