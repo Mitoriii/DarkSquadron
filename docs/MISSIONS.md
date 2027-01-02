@@ -190,3 +190,23 @@ the city have no shadow (`no_shadow[]`), and the parked transports are not drawn
 
 A destroyed gun burns the ground: the game draws the squares around it again with a second texture, which came
 out as a black square 40 wide. `frame()` switches these marks off (`DS_GROUND_SCORCH=1` brings them back).
+
+### Trial 64
+
+- Sizes. The Rebel soldier (Yavin) is a model about twice the size of the stormtrooper (Kothlis). He is
+  drawn at half size in `sub_000C6FF0` (`REBEL_SCALE`, `DS_REBEL_SCALE=<n>` to try another).
+- The boxes stay where they fell, open, and are taken away once the player is `BOX_GONE` units from
+  them. They used to go down into the sand after 15 seconds.
+- The three boxes that open the mission are `LAND_APART` (27) units apart, 15 before.
+- The third battery stands in a bay east of the street at z 6481: one house of `HOUSES` was moved 18
+  units back for it.
+- The batteries' crews. The prototype's turbolaser model has a stormtrooper at its desk (material
+  `gfxStormtrooper`). `no_gunner()` writes a copy of the model whose material has no colour, which
+  draws nothing, into the campaign's `bData.pool`; `CREWS` puts three Rebels beside each battery.
+  Hoth's Rebel radar gun (type 75) was tried in their place: it is a snow bunker, white in the sand.
+- E-Web guns: type 85 of Kothlis, model `fltStormTrooper_tripodgun`. Its 248 byte records stand alone
+  (`EWEBS`); the 224 byte ones belong to a team that carries the gun (type 86) and show a trooper
+  without his tripod. They are Imperial by their record and get 400 hit points. Two stand where the
+  infantry lands, two come on the north square with the counter-attack (`G_EWEB`).
+- `DS_TYPELOG=<type>` logs the first three objects of a type, `DS_DRAWLOG=<class>` what is drawn for
+  a class, and `DS_TEST_PAD` takes 256 A, 512 B, 1024 X, 2048 Y.

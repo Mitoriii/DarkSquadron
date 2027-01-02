@@ -29,7 +29,7 @@ GUNS = [        # two that cover the gate, three more along the way
     (11490, -241.6, 5690, 180), (11459, -244.7, 5757, 150), (11545, -249.0, 5988, 180), (11583, -254.3, 6112, 180), (11700, -261.9, 6408, 240),
 ]
 FLAK = [        # the anti-aircraft batteries: the prototype's own turbolaser
-    (11586, -241.6, 5938, 180), (11543, -261.9, 6212, 180), (11588, -267.2, 6366, 180),
+    (11586, -241.6, 5938, 180), (11543, -261.9, 6212, 180), (11806, -262.4, 6481, 180),
 ]
 SQUADS = [        # soldiers on foot: where a squad starts, how many. Two squads to an area
     (11488, -241.6, 5655, 4), (11510, -241.6, 5640, 4), (11548, -241.3, 5915, 4), (11575, -237.3, 5905, 4), (11572, -253.5, 6068, 4),
@@ -53,7 +53,7 @@ HOUSES = [        # model, place, heading: what makes the streets narrow
     (2, 11499.4, 6094.1, 118.5), (2, 11624.9, 6144.9, 344.3), (2, 11624.9, 6196.6, 74.6), (1, 11628.0, 6259.6, 282.8),
     (2, 11521.6, 6250.5, 290.4), (2, 11547.9, 6294.7, 203.8), (2, 11665.2, 6308.7, 51.1), (2, 11548.3, 6382.0, 318.5),
     (1, 11597.5, 6417.7, 220.5), (2, 11723.5, 6371.9, 168.7), (1, 11778.3, 6397.3, 344.3), (1, 11833.0, 6430.8, 191.3),
-    (2, 11835.3, 6481.2, 6.6), (1, 11841.2, 6531.0, 98.4), (2, 11755.9, 6485.3, 94.2), (2, 11769.7, 6569.1, 283.6),
+    (2, 11853.3, 6481.2, 6.6), (1, 11841.2, 6531.0, 98.4), (2, 11755.9, 6485.3, 94.2), (2, 11769.7, 6569.1, 283.6),
     (1, 11858.6, 6635.4, 171.6), (1, 11852.4, 6695.2, 255.9), (2, 11850.0, 6752.0, 354.5), (1, 11873.3, 6803.2, 180.2),
     (1, 11720.0, 6816.1, 176.0), (5, 11509.2, 5724.7, 251.2), (5, 11508.4, 5886.3, 303.5), (5, 11553.4, 6094.0, 220.1),
     (5, 11666.5, 6114.4, 80.8), (5, 11535.8, 6142.4, 338.7), (5, 11659.5, 6426.7, 139.5), (5, 11699.8, 6444.4, 251.1),
@@ -69,6 +69,15 @@ TROOPERS = [      # the Imperial infantry: where a squad starts, how many. Each 
     (11478, -243.3, 5592, 4), (11524, -241.6, 5592, 4), (11501, -244.1, 5575, 4),
 ]
 TROOPER_AREA = (10, 50, 14)
+EWEBS = [         # the stormtroopers' E-Web guns (Trilogy's Kothlis, type 85): where the infantry sets out from
+    (11476, -242.0, 5612, 0), (11526, -241.6, 5612, 0),
+    (11780, -242.2, 6846, 0), (11820, -244.2, 6846, 0),         # two more to hold the north square: they come with the counter-attack
+]
+EWEB = 85
+CREWS = [         # three Rebels who serve each battery, beside it: the prototype's turbolaser comes with a stormtrooper at its desk
+    (11575, -241.6, 5938, 3), (11554, -261.9, 6212, 3), (11797, -262.9, 6488, 3),
+]
+CREW_AREA = (3, 50, 3)
 TIES, XWINGS = 6, 4             # the fight above the city: src/ds_campaign.c flies them
 WALK, LOT = 4.0, 3.0            # room around a gun or a squad; what a gun takes up itself
 
@@ -154,6 +163,32 @@ def pool_add(proto, trilogy, keys):
     return bytes(out), models
 
 
+def no_gunner(pool, key):
+    """The prototype's turbolaser has a stormtrooper at its desk, and the Rebels hold these: his material is
+    made one that draws nothing."""
+    n = struct.unpack_from('<I', pool)[0]
+    for i in range(n):
+        if pool[12 + 32 * i:32 + 32 * i] == key:
+            off, size = struct.unpack_from('<2I', pool, 32 + 32 * i)
+            model = bytearray(zlib.decompress(pool[off:off + size]))
+            at = model.find(b'gfxStormtrooper\0')
+            if at < 0:
+                raise SystemExit('turbolaser: no gunner in the model')
+            how = os.environ.get('DS_GUNNER', '1')
+            if how == '1':
+                struct.pack_into('<2I', model, at + 0x1C, 0, 0)
+            elif how == '2':
+                model[at + 0x88:at + 0x9C] = bytes(20)
+            elif how == '3':
+                struct.pack_into('<I', model, at + 0x10, 0x80000000)
+            blob = zlib.compress(bytes(model), 9)
+            out = bytearray(pool)
+            out += bytes(-len(out) % 32)
+            struct.pack_into('<3I', out, 32 + 32 * i, len(out), len(blob), len(blob))
+            return bytes(out + blob)
+    raise SystemExit('bData.pool: no turbolaser')
+
+
 def records(dat):
     n_named, absolute = struct.unpack_from('<2I', dat, 0x6C)
     out = {}
@@ -214,11 +249,11 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
     sky = records(dict(lvbuild.lv_split(entry(SKY_ENTRY)))['dat'])
     first = struct.unpack_from('<I', dat, 0x6C)[0] + 1
 
-    def street(gun):
+    def street(gun, flak):
         """Everything but the soldiers, numbered from `first`."""
         out = [placed(own[LOADER], 0, 0, 0, 0) for i in range(LOADERS)]
         out += [placed(own[WALKER], 0, 0, 0, 0, w94=PATHS[i % 2]) for i in range(WALKERS)]
-        out += [placed(gun, 0, *g) for g in GUNS] + [placed(first_of(own, LASER), 0, *g) for g in FLAK]
+        out += [placed(gun, 0, *g) for g in GUNS] + [placed(flak, 0, *g) for g in FLAK]
         out += [placed(first_of(sky, TIE), 0, 11400 + 60 * i, 400, 6600, w5C=1) for i in range(TIES)]
         out += [placed(first_of(sky, XWING), 0, 11400 + 60 * i, 500, 6600, w5C=1) for i in range(XWINGS)]
         for i, r in enumerate(out):
@@ -235,7 +270,7 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
         return out
 
     if not trilogy:
-        new = street(first_of(own, LASER))
+        new = street(first_of(own, LASER), first_of(own, LASER))
         new += houses(first + len(new))
         log('street level: %d records added, no Trilogy build given: turbolasers, no soldiers' % len(new))
         return lvbuild.lv_build([(n, append(b, new) if n == 'dat' else b, 1) if n == 'h16' else (n, None, 'h16') if n == 'streamInfo'
@@ -253,6 +288,7 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
     if len(keys) != len(wanted):
         raise SystemExit('Trilogy: only %s of %s' % (sorted(keys), wanted))
     pool, models = pool_add(os.path.join(data, 'bData.pool'), os.path.join(trilogy, 'bData.pool'), list(keys.values()))
+    pool = no_gunner(pool, bytes(dict(sections)['fltImpTurboLaser_dref']))
 
     have = set(k for k, f, b in texture_pool(sections)[1])
     extra = []
@@ -271,7 +307,7 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
     struct.pack_into('<I', tpi, 4, count + len(extra))
 
     yr, hr = records(dict(y_level)['dat']), records(dict(h_level)['dat'])
-    new = street(first_of(hr, TURRET, 208))
+    new = street(first_of(hr, TURRET, 208), first_of(own, LASER))
     serial = first + len(new)
     flock = next(r for q, r in sorted(yr.items()) if struct.unpack_from('<I', r)[0] == FLOCK and
                  struct.unpack_from('<I', yr.get(struct.unpack_from('<I', r, 0xC4)[0], bytes(4)))[0] == SOLDIER)
@@ -295,6 +331,15 @@ def ground_level(entry, data, trilogy, texture_pool, log=print):
     troopers = serial + 2 * n
     serial += 3 * n
     new += houses(serial)
+    eweb = first_of(records(dict(k_level)['dat']), EWEB, 248)
+    new += [placed(eweb, first + len(new) + i, *g) for i, g in enumerate(EWEBS)]
+    serial, n = first + len(new), len(CREWS)
+    for i, (x, y, z, q) in enumerate(CREWS):
+        new.append(placed(model, serial + i, 0, 0, 0, w158=serial + n + i, w104=0.7, wE8=180.0, wEC=1000.0))
+    for i, (x, y, z, q) in enumerate(CREWS):
+        new.append(placed(first_of(yr, AREA), serial + n + i, x, y, z, 0, w28=float(CREW_AREA[0]), w2C=float(CREW_AREA[1]), w30=float(CREW_AREA[2])))
+    for i, (x, y, z, q) in enumerate(CREWS):
+        new.append(placed(flock, serial + 2 * n + i, x, y, z, 180, wC4=serial + i, wC8=q))
     log('street level: %d records added from %d, squads from %d, infantry from %d, %d textures, %d models' % (len(new), first, squads, troopers, len(extra), len(keys)))
 
     out = []

@@ -1923,6 +1923,20 @@ void sub_002CC8A0(void)
     sub_002CC8A0_orig();
 }
 
+/* The radar's dots (sub_002CB850, ecx = the radar). The prototype draws each
+ * one as a stem, as long as the object is above or below the player (+0x5F4,
+ * one for each of its 127 dots), with the dot at its end: on the small disc
+ * they read as cones, not dots. The stems are left out. DS_RADAR_STEMS=1: as
+ * they were. */
+extern void sub_002CB850_orig(void);
+void sub_002CB850(void)
+{
+    static int stems = -1; uint32_t R = g_ecx; int i;
+    if (stems < 0) stems = getenv("DS_RADAR_STEMS") != NULL;
+    if (!stems && R > 0x10000) for (i = 0; i < 127; i++) MEMF(R + 0x5F4 + 4 * i) = 0;
+    sub_002CB850_orig();
+}
+
 /* The game's free (gsys/gsysMalloc.cpp, sub_0001AAA0, pointer in ecx). A block
  * has a header of 0x80 bytes in front of it: +0 line, +4 file, +0x28 and
  * +0x2C its neighbours in the list, +0x34 its size, +0x38 its type, bit 4 of
@@ -2394,6 +2408,8 @@ static void pad_walker(uint8_t *r)
     if (walk_turn) w = LEGS_STICK;
     if (walk_back != back && walk_mag > 0.05f) { walk_back = back; w = 0; }     /* comes to a stop before going the other way */
     r[10] = r[11] = 0;
+    if (r[6] > 40) r[2] |= 0x80;                                /* Square / X: cockpit view on, off, as in the fighters (the game has it on the right stick's click) */
+    r[6] = r[7]; r[7] = 0;                                      /* Triangle / Y held: the cockpit with its targeting computer (the game's X) */
     put16(r + 12, 0); put16(r + 14, w);
     if (!walker_cockpit()) { walk_aim = rx; rx = 0; }           /* outside view: walker_aim */
     else rx = rx * COCKPIT_TURN / 100;
@@ -2401,7 +2417,7 @@ static void pad_walker(uint8_t *r)
 }
 extern volatile int ds_cut_active; volatile int ds_cut_skip;
 /* DS_TEST_PAD="from,to,lx,ly,rx,ry,left,right,buttons;...": sticks (-1 to 1), triggers (0 to 1) and digital
- * buttons (128 = right stick click) held between two moments, in seconds from the start of play. DS_PADLOG=1 logs
+ * buttons (128 = right stick click, 256 A, 512 B, 1024 X, 2048 Y) held between two moments, in seconds from the start of play. DS_PADLOG=1 logs
  * the walker's head and legs. */
 static void test_pad(uint8_t *r)
 {
@@ -2413,7 +2429,7 @@ static void test_pad(uint8_t *r)
     for (q = e; q; q = strchr(q, ';'), q = q ? q + 1 : 0)
         if (sscanf(q, "%f,%f,%f,%f,%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7, v + 8) == 9 && t >= v[0] && t < v[1]) {
             for (i = 0; i < 4; i++) put16(r + 12 + 2 * i, (int)(v[2 + i] * 32767));
-            r[10] = (uint8_t)(v[6] * 255); r[11] = (uint8_t)(v[7] * 255); r[2] |= (uint8_t)v[8];
+            r[10] = (uint8_t)(v[6] * 255); r[11] = (uint8_t)(v[7] * 255); r[2] |= (uint8_t)v[8]; for (i = 0; i < 4; i++) if ((int)v[8] & (0x100 << i)) r[4 + i] = 255;     /* 256 A, 512 B, 1024 X, 2048 Y */
         }
     if (lg && GetTickCount() - said > 500) {
         uint32_t b = ds_player_craft(), pm = MEM32(0x9EB95C), c = pm > 0x10000 ? MEM32(pm + 0x18) : 0; said = GetTickCount(); n++;

@@ -289,6 +289,9 @@ The radar is `ui/uiGameRadar.cpp`. The object of player i is `MEM32(0x9EC454 + 4
   hides it under about 500 units; the port keeps the place at 650 units at least so that the nav
   points to reach stay shown. `radar_tick()` also puts objects that are in no radar group
   into one (`DS_RADAR_GROUPS`, bit 1 green, 2 red, 4 blue; 0 = none).
+- Trial 64: the stem of a dot is as long as the object is above or below the player (`R + 0x5F4`, one
+  float for each of the 127 dots). On the small disc stem and dot read as a cone, so the wrapper of
+  `sub_002CB850` clears them before the draw. `DS_RADAR_STEMS=1` keeps them.
 - Diagnostics: `DS_RADARLOG=1`, `DS_RADAR_TEST="dx,dz"` (the objective is that far from the player),
   `RECOMP_GL_PRIMLOG`, `RECOMP_PRIMLOG=<n>`, `RECOMP_GL_LINE_SOLID`.
 - Checked under Wine only. Open: with the software renderer the cone leaves faint copies beside it.
@@ -360,6 +363,9 @@ the left trigger holds the head level. Here it walks backward and the shoulder b
 - The head and the legs: the head turned right round on legs that stood still. Past `LEGS_FOLLOW` (40
   degrees) from the legs (body + `0x7C`; the head is at + `0x8BC`) `pad_walker` pushes the walking stick, which
   turns the legs under the head, and `walk_spot` keeps the walker in its place and slows the turn down.
+- Cockpit (trial 64): the prototype has the cockpit view on the right stick's click (on, off) and the
+  cockpit with its targeting computer on X while held. `pad_walker` gives the first to Square / X and
+  the second to Triangle / Y, as in the fighters.
 - W A S D and the test pilot keep the prototype's sticks. Leaving the cockpit view turns the walker
   back to where the outside camera was looking, as in the prototype.
 
@@ -574,6 +580,11 @@ New sounds (lasers, explosions) went silent while loops already playing (engines
   within 1050 units of the city's centre, each towards a wingman (type 138), whose id it writes in +0x3A0.
   The game still does the firing.
 - Trial 51: the convoy is lost when a corvette passes y 1150 (`convoy_left()`, `DS_ORBIT=y` to try another).
+
+Trial 64: `stb_vorbis` opens a file whose only stream is Vorbis sound. `mission-2.ogg` also held a
+Theora stream (the cover picture of the MP3 it was made from) and was left out without a word, so
+Ground Assault had no music. The file is now sound alone (`ffmpeg -vn -c:a copy`), and `tune_open`
+writes a `[MUSIC]` line when a file is there but cannot be opened.
 
 ## Combat area, Game Over and victory (trials 51, 53 and 54)
 

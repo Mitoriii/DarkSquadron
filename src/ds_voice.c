@@ -101,7 +101,7 @@ static int tune_open(tune_t *t, const char *p, float full, unsigned *rate)
     int err = 0, i; stb_vorbis_comment c; stb_vorbis_info vi;
     memset(t, 0, sizeof *t); t->full = full;
     t->v = stb_vorbis_open_filename(p, &err, NULL);
-    if (!t->v) return 0;
+    if (!t->v) { if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "[MUSIC] %s is not an Ogg Vorbis file with sound alone (error %d): left out\n", p, err); fflush(stderr); } return 0; }
     vi = stb_vorbis_get_info(t->v); c = stb_vorbis_get_comment(t->v);
     if (*rate && vi.sample_rate != *rate) { fprintf(stderr, "[MUSIC] %s is not at %u Hz like the other: left out\n", p, *rate); stb_vorbis_close(t->v); t->v = NULL; return 0; }
     *rate = vi.sample_rate;

@@ -1,5 +1,5 @@
 Star Wars Dark Squadron (Xbox prototype, 30 June 2004) - recompiled PC build
-TRIAL VERSION 63, 1 January 2027 - with the OPERATION SANDSTORM campaign
+TRIAL VERSION 64, 2 January 2027 - with the OPERATION SANDSTORM campaign
 
 Installation
 1. Copy DarkSquadron.exe, Launch.bat and the "campaign", "menu", "voices" and
@@ -50,6 +50,29 @@ The best medal of each mission is kept in game\campaign.txt.
                     reach the line (3 minutes 30: one is slow, the other comes
                     round again), then the Rebel cruiser itself (4 minutes).
                     Break off before you hit a hull.
+
+New in trial 64
+- Ground Assault: the mission's music plays. Its file also held a picture,
+  which kept it from being read. A music file that cannot be read is now named
+  in log.txt.
+- Rebel soldiers and stormtroopers are the same size. The Rebels were twice as
+  tall.
+- The boxes that bring the AT-STs stay on the ground, open. They used to sink
+  into the sand.
+- Opening scene: the three transports come down further apart.
+- Radar: enemies and friends are dots. Each had a stem under it, which made it
+  look like a cone.
+- The second and third anti-aircraft batteries are further apart: the third
+  now stands on the way to the north square.
+- The batteries are served by Rebel soldiers. The stormtrooper at their desk
+  is gone.
+- E-Web guns: two where the infantry lands, two more on the north square when
+  it has to be held. They are the stormtroopers' tripod guns of the Rogue
+  Squadron Trilogy build, so they need that build's folder at installation,
+  like the soldiers.
+- AT-ST (PlayStation names first):
+  Square / X        cockpit view on, off, as in the fighters
+  Triangle / Y      cockpit view with the targeting computer while held
 
 New in trial 63
 - First Strike: the sensor balloons are drawn cleanly. They were striped, and their dark
